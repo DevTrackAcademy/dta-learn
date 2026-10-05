@@ -5,13 +5,13 @@ import { useEffect, useState } from "react";
 import { CheckCircle2, Circle, CircleDot, Lock, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { ItemIcon } from "@/components/course/item-icon";
 import { Progress } from "@/components/ui";
-import type { ItemKind } from "@/lib/types";
+import type { ItemKind, RuntimeType } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export interface SidebarSection {
   id: string;
   title: string;
-  items: Array<{ id: string; title: string; kind: ItemKind; runtime: "terminal" | "compile" | null; status: "completed" | "in_progress" | "none"; locked: boolean; required: boolean }>;
+  items: Array<{ id: string; title: string; kind: ItemKind; runtime: RuntimeType | null; status: "completed" | "in_progress" | "none"; locked: boolean; required: boolean }>;
 }
 
 export function LearnSidebar({

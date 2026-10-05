@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, History, Loader2, Rocket, Trash2, XCircle } from "lucide-react";
 import { Alert, Chip } from "@/components/ui";
-import { isCompileSpec, parseLabYaml, type LabSpec } from "@/lib/labs/spec";
+import { isCompileSpec, isWebSpec, parseLabYaml, type LabSpec } from "@/lib/labs/spec";
+import type { RuntimeType } from "@/lib/types";
 import { useAction } from "./use-action";
 import { deleteLab, saveLabVersion, setLabVersion } from "@/app/(app)/studio/actions";
 import { cn, relativeTime } from "@/lib/utils";
@@ -47,6 +48,25 @@ const COMPILE_CHECKS = [
   "compare: { trim: none|lines|all, ordered, caseSensitive, floatTolerance? }",
 ];
 
+const WEB_CHECKS = [
+  "dom.exists { selector }",
+  "dom.count { selector, equals? | min? | max? }",
+  "dom.text { selector, equals? | pattern?, flags? }",
+  "dom.attribute { selector, name, equals? | pattern? }",
+  "css.property { selector, property, equals }  # computed, so 'red' = '#f00'",
+  "console.logged { pattern, flags? }",
+  "js.assert { script }  # async body with $, $$, click, type, text, style, sleep, logs; return true or a message",
+  "file.exists { path }",
+  "file.contains { path, pattern, fixed?, flags? }",
+  "page: about.html  # optional on DOM checks (default: runtime.entry)",
+];
+
+const CHECKS_BY_RUNTIME: Record<RuntimeType, { title: string; list: string[] }> = {
+  terminal: { title: "Terminal", list: TERMINAL_CHECKS },
+  compile: { title: "Compile", list: COMPILE_CHECKS },
+  web: { title: "Web", list: WEB_CHECKS },
+};
+
 export function LabEditor({
   labId,
   runtime,
@@ -56,7 +76,7 @@ export function LabEditor({
   usedBy,
 }: {
   labId: string;
-  runtime: "terminal" | "compile";
+  runtime: RuntimeType;
   currentVersionId: string | null;
   versions: VersionRow[];
   isAdmin: boolean;
@@ -170,9 +190,9 @@ export function LabEditor({
         )}
 
         <details className="card-brut p-5" open>
-          <summary className="eyebrow cursor-pointer">{runtime === "terminal" ? "Terminal" : "Compile"} check types</summary>
+          <summary className="eyebrow cursor-pointer">{CHECKS_BY_RUNTIME[runtime].title} check types</summary>
           <ul className="mt-3 space-y-1">
-            {(runtime === "terminal" ? TERMINAL_CHECKS : COMPILE_CHECKS).map((c) => (
+            {CHECKS_BY_RUNTIME[runtime].list.map((c) => (
               <li key={c} className="font-mono text-[11px] leading-snug">{c}</li>
             ))}
           </ul>
@@ -204,7 +224,7 @@ function SpecPreview({ spec }: { spec: LabSpec }) {
       <p className="font-display text-lg font-bold">{spec.metadata.title}</p>
       <div className="flex flex-wrap gap-1.5">
         <Chip tone="sky">{spec.runtime.type}</Chip>
-        <Chip>{spec.runtime.type === "terminal" ? spec.runtime.image : spec.runtime.language}</Chip>
+        <Chip>{spec.runtime.type === "terminal" ? spec.runtime.image : spec.runtime.type === "web" ? `entry ${spec.runtime.entry}` : spec.runtime.language}</Chip>
         <Chip tone="sunk">{spec.metadata.difficulty}</Chip>
       </div>
       <ol className="space-y-1.5 text-sm">
@@ -216,7 +236,7 @@ function SpecPreview({ spec }: { spec: LabSpec }) {
           </li>
         ))}
       </ol>
-      {isCompileSpec(spec) && (
+      {(isCompileSpec(spec) || isWebSpec(spec)) && (
         <p className="font-mono text-[11px] text-ink/60">
           files: {spec.files.map((f) => `${f.path}${f.editable ? "" : " (ro)"}`).join(", ")}
         </p>

@@ -4,8 +4,8 @@ import YAML from "yaml";
 /**
  * The lab spec (design §6): a lab is DATA — a versioned lab.yaml with starter
  * files, steps, typed checks, hints and a reference solution. One format
- * covers both runtimes; only runtime.type, ui.layout and the check families
- * differ. Content is inline (instructions, templates, test cases) because
+ * covers every runtime (terminal, compile, web); only runtime.type, ui.layout
+ * and the check families differ. Content is inline (instructions, templates, test cases) because
  * specs live in the database rather than a package directory.
  */
 
@@ -84,6 +84,32 @@ export const compileCheckSchema = z.discriminatedUnion("type", [
   z.object({ ...checkBase, type: z.literal("sql.result_equals"), compare: compareSchema, prelude: z.string().optional(), cases: z.array(ioCaseSchema).min(1) }),
 ]);
 
+// ── Web check families (run in a sandboxed iframe in the learner's browser) ──
+// DOM checks load `page` (default: runtime.entry) fresh; checks in one step share that page, in order.
+const flagsSchema = z.string().regex(/^[imsu]*$/, "regex flags: i, m, s, u").optional();
+const webBase = { ...checkBase, page: z.string().optional() };
+
+export const webCheckSchema = z.discriminatedUnion("type", [
+  z.object({ ...webBase, type: z.literal("dom.exists"), selector: nonEmpty }),
+  z.object({
+    ...webBase,
+    type: z.literal("dom.count"),
+    selector: nonEmpty,
+    equals: z.number().int().min(0).optional(),
+    min: z.number().int().min(0).optional(),
+    max: z.number().int().min(0).optional(),
+  }),
+  z.object({ ...webBase, type: z.literal("dom.text"), selector: nonEmpty, equals: z.string().optional(), pattern: z.string().optional(), flags: flagsSchema }),
+  z.object({ ...webBase, type: z.literal("dom.attribute"), selector: nonEmpty, name: nonEmpty, equals: z.string().optional(), pattern: z.string().optional() }),
+  // Both sides are computed by the browser, so "red", "#f00" and "rgb(255, 0, 0)" all match.
+  z.object({ ...webBase, type: z.literal("css.property"), selector: nonEmpty, property: nonEmpty, equals: nonEmpty }),
+  z.object({ ...webBase, type: z.literal("console.logged"), pattern: nonEmpty, flags: flagsSchema }),
+  // Body of an async function run in the page: return true to pass, a string (or throw) to fail with that message.
+  z.object({ ...webBase, type: z.literal("js.assert"), script: nonEmpty }),
+  z.object({ ...checkBase, type: z.literal("file.exists"), path: nonEmpty }),
+  z.object({ ...checkBase, type: z.literal("file.contains"), path: nonEmpty, pattern: nonEmpty, fixed: z.boolean().default(false), flags: flagsSchema }),
+]);
+
 const metadataSchema = z.object({
   slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "slug must be kebab-case"),
   title: nonEmpty,
@@ -114,6 +140,15 @@ const compileStepSchema = z.object({
   checks: z.array(compileCheckSchema).default([]),
   hints: z.array(z.string()).default([]),
   // Per-step reference files (path → content) when steps need different code; falls back to the lab solution.
+  solution: z.record(z.string(), z.string()).optional(),
+});
+
+const webStepSchema = z.object({
+  id,
+  title: nonEmpty,
+  instructions: z.string().default(""),
+  checks: z.array(webCheckSchema).default([]),
+  hints: z.array(z.string()).default([]),
   solution: z.record(z.string(), z.string()).optional(),
 });
 
@@ -166,15 +201,46 @@ export const compileLabSpecSchema = z.object({
   solution: z.record(z.string(), z.string()).optional(), // path → reference content (never sent to learners)
 });
 
+/** File types a web lab can hold. Learners may add .html, .css and .js files of their own. */
+export const WEB_PATH_RE = /^(?!.*\.\.)[\w-][\w./-]*\.(html|css|js|json|svg|txt|md)$/i;
+export const WEB_NEW_FILE_RE = /^(?!.*\.\.)[\w-][\w./-]*\.(html|css|js)$/i;
+
+export const webLabSpecSchema = z.object({
+  apiVersion: z.literal("labs/v1").default("labs/v1"),
+  kind: z.literal("Lab").default("Lab"),
+  metadata: metadataSchema,
+  runtime: z.object({
+    type: z.literal("web"),
+    entry: z.string().default("index.html"), // the page the live preview opens first
+  }),
+  files: z
+    .array(
+      z.object({
+        path: z.string().regex(WEB_PATH_RE, "relative path ending in .html, .css, .js, .json, .svg, .txt or .md"),
+        content: z.string().default(""),
+        editable: z.boolean().default(true),
+      }),
+    )
+    .min(1),
+  ui: z
+    .object({ layout: z.literal("editor-preview").default("editor-preview"), allowNewFiles: z.boolean().default(true) })
+    .default({ layout: "editor-preview", allowNewFiles: true }),
+  steps: z.array(webStepSchema).min(1),
+  solution: z.record(z.string(), z.string()).optional(), // path → reference content (never sent to learners)
+});
+
 export type TerminalCheck = z.infer<typeof terminalCheckSchema> & { id: string };
 export type CompileCheck = z.infer<typeof compileCheckSchema> & { id: string };
 export type IoCase = z.infer<typeof ioCaseSchema>;
 export type CompareOptions = z.infer<typeof compareSchema>;
 export type TerminalLabSpec = z.infer<typeof terminalLabSpecSchema>;
 export type CompileLabSpec = z.infer<typeof compileLabSpecSchema>;
-export type LabSpec = TerminalLabSpec | CompileLabSpec;
+export type WebCheck = z.infer<typeof webCheckSchema> & { id: string };
+export type WebLabSpec = z.infer<typeof webLabSpecSchema>;
+export type LabSpec = TerminalLabSpec | CompileLabSpec | WebLabSpec;
 export type TerminalStep = TerminalLabSpec["steps"][number];
 export type CompileStep = CompileLabSpec["steps"][number];
+export type WebStep = WebLabSpec["steps"][number];
 
 export type ParseResult = { ok: true; spec: LabSpec } | { ok: false; errors: string[] };
 
@@ -191,8 +257,9 @@ export function parseLabYaml(source: string): ParseResult {
 
 export function validateLabSpec(raw: unknown): ParseResult {
   const runtimeType = (raw as { runtime?: { type?: string } })?.runtime?.type;
-  const schema = runtimeType === "terminal" ? terminalLabSpecSchema : runtimeType === "compile" ? compileLabSpecSchema : null;
-  if (!schema) return { ok: false, errors: ['runtime.type must be "terminal" or "compile"'] };
+  const schema =
+    runtimeType === "terminal" ? terminalLabSpecSchema : runtimeType === "compile" ? compileLabSpecSchema : runtimeType === "web" ? webLabSpecSchema : null;
+  if (!schema) return { ok: false, errors: ['runtime.type must be "terminal", "compile" or "web"'] };
 
   const parsed = schema.safeParse(raw);
   if (!parsed.success) {
@@ -228,6 +295,34 @@ export function validateLabSpec(raw: unknown): ParseResult {
     if (s.files.filter((f) => f.main).length > 1) errors.push("files: only one file can be main");
   }
 
+  if (spec.runtime.type === "web") {
+    const s = spec as WebLabSpec;
+    const paths = new Set<string>();
+    for (const f of s.files) {
+      if (paths.has(f.path)) errors.push(`files: duplicate path "${f.path}"`);
+      paths.add(f.path);
+    }
+    if (!/\.html$/i.test(s.runtime.entry)) errors.push("runtime.entry must be an .html file");
+    else if (!paths.has(s.runtime.entry)) errors.push(`runtime.entry: "${s.runtime.entry}" is not one of the files`);
+    for (const step of s.steps) {
+      step.checks.forEach((c, i) => {
+        const where = `steps.${step.id}.checks[${i}]`;
+        if ("page" in c && c.page && !/\.html$/i.test(c.page)) errors.push(`${where}: page must be an .html file`);
+        if (c.type === "dom.count" && c.equals === undefined && c.min === undefined && c.max === undefined) errors.push(`${where}: dom.count needs equals, min or max`);
+        const pattern = c.type === "file.contains" ? (c.fixed ? undefined : c.pattern) : "pattern" in c ? c.pattern : undefined;
+        if (pattern !== undefined) {
+          try {
+            new RegExp(pattern);
+          } catch {
+            errors.push(`${where}: pattern is not a valid regular expression`);
+          }
+        }
+      });
+      for (const p of Object.keys(step.solution ?? {})) if (!WEB_PATH_RE.test(p)) errors.push(`steps.${step.id}.solution: bad path "${p}"`);
+    }
+    for (const p of Object.keys(s.solution ?? {})) if (!WEB_PATH_RE.test(p)) errors.push(`solution: bad path "${p}"`);
+  }
+
   return errors.length ? { ok: false, errors } : { ok: true, spec };
 }
 
@@ -237,6 +332,10 @@ export function isTerminalSpec(spec: LabSpec): spec is TerminalLabSpec {
 
 export function isCompileSpec(spec: LabSpec): spec is CompileLabSpec {
   return spec.runtime.type === "compile";
+}
+
+export function isWebSpec(spec: LabSpec): spec is WebLabSpec {
+  return spec.runtime.type === "web";
 }
 
 /** Steps that have at least one check; a lab is complete when all of them pass. */
@@ -312,4 +411,95 @@ solution:
   main.py: |
     name = input()
     print(f"Hello, {name}!")
+`;
+
+export const WEB_LAB_TEMPLATE = `apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: my-web-lab
+  title: My web page lab
+  tags: [html, css, javascript]
+  difficulty: beginner
+  estimatedMinutes: 15
+runtime:
+  type: web
+  entry: index.html          # the page the live preview opens first
+files:
+  - path: index.html
+    content: |
+      <!doctype html>
+      <html lang="en">
+        <head>
+          <meta charset="utf-8" />
+          <title>Hello</title>
+          <link rel="stylesheet" href="styles.css" />
+        </head>
+        <body>
+          <!-- add a heading here -->
+          <button id="greet">Say hi</button>
+          <p id="out"></p>
+          <script src="app.js"></script>
+        </body>
+      </html>
+  - path: styles.css
+    content: |
+      body { font-family: system-ui, sans-serif; }
+  - path: app.js
+    content: |
+      // make the button write "Hi!" into #out
+ui:
+  layout: editor-preview
+  allowNewFiles: true        # learners can add their own .html / .css / .js files
+steps:
+  - id: heading
+    title: Add a blue heading
+    instructions: |
+      Add an \`<h1>\` that says **Hello, web!** and make it blue in \`styles.css\`.
+    checks:
+      - type: dom.text
+        selector: h1
+        equals: Hello, web!
+        fail: "No <h1> with the text Hello, web! yet."
+      - type: css.property
+        selector: h1
+        property: color
+        equals: blue
+    hints:
+      - "\`h1 { color: blue; }\` in styles.css"
+  - id: click
+    title: Make the button work
+    instructions: |
+      When **#greet** is clicked, put the text \`Hi!\` inside **#out**.
+    checks:
+      - type: js.assert
+        title: Clicking the button writes Hi!
+        script: |
+          click("#greet");
+          await sleep(50);
+          return $("#out").textContent.trim() === "Hi!" || "#out should say Hi! after a click";
+    hints:
+      - "\`document.querySelector('#greet').addEventListener('click', ...)\`"
+solution:
+  index.html: |
+    <!doctype html>
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <title>Hello</title>
+        <link rel="stylesheet" href="styles.css" />
+      </head>
+      <body>
+        <h1>Hello, web!</h1>
+        <button id="greet">Say hi</button>
+        <p id="out"></p>
+        <script src="app.js"></script>
+      </body>
+    </html>
+  styles.css: |
+    body { font-family: system-ui, sans-serif; }
+    h1 { color: blue; }
+  app.js: |
+    document.querySelector("#greet").addEventListener("click", () => {
+      document.querySelector("#out").textContent = "Hi!";
+    });
 `;

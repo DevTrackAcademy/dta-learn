@@ -6,7 +6,7 @@ export type Role = "student" | "instructor" | "admin";
 export type CourseStatus = "draft" | "published" | "archived";
 export type Level = "beginner" | "intermediate" | "advanced";
 export type ItemKind = "article" | "lab" | "quiz";
-export type RuntimeType = "terminal" | "compile";
+export type RuntimeType = "terminal" | "compile" | "web";
 
 export interface Profile {
   id: string;

@@ -6,14 +6,19 @@ import { completeItem } from "@/lib/progress";
 import { logEvent } from "@/lib/events";
 import { generateChallenge } from "./challenges";
 import {
+  WEB_NEW_FILE_RE,
   gradedStepIds,
   isCompileSpec,
   isTerminalSpec,
+  isWebSpec,
   type CompileLabSpec,
   type LabSpec,
   type TerminalCheck,
   type TerminalLabSpec,
+  type WebCheck,
+  type WebLabSpec,
 } from "./spec";
+import { describeWebCheck } from "./web-preview";
 import { buildInitActions, buildShellRc, compileTerminalCheck, describeTerminalCheck, withTimeout, type InitAction } from "./terminal-checks";
 import type { CompileLanguage, Item, Lab, LabAttempt, LabVersion, SandboxImage } from "@/lib/types";
 
@@ -76,6 +81,24 @@ export async function startAttempt(userId: string, item: Item, version: LabVersi
     const paths = new Set(spec.files.filter((f) => f.editable).map((f) => f.path));
     const carried = previous?.draft?.files?.filter((f) => paths.has(f.path));
     if (carried?.length) draft = { files: carried };
+  } else if (version.runtime_type === "web") {
+    const { data: previous } = await admin
+      .from("lab_attempts")
+      .select("draft")
+      .eq("user_id", userId)
+      .eq("item_id", item.id)
+      .not("draft", "is", null)
+      .order("started_at", { ascending: false })
+      .limit(1)
+      .maybeSingle<{ draft: LabAttempt["draft"] }>();
+    if (previous?.draft?.files?.length) {
+      try {
+        const carried = sanitizeWebFiles(version.spec as WebLabSpec, previous.draft.files);
+        if (carried.length) draft = { files: carried };
+      } catch {
+        /* an oversized old draft just starts fresh */
+      }
+    }
   }
 
   const { data, error } = await admin
@@ -269,7 +292,95 @@ export async function buildCompilePayload(attempt: LabAttempt, version: LabVersi
   };
 }
 
-// ── Step evaluation shared by both runtimes ─────────────────────────────────
+// ── Web payload (HTML/CSS/JS with a live preview; checks run in the browser) ─
+export interface WebPayload {
+  attemptId: string;
+  lab: { id: string; slug: string; title: string; version: number; description?: string };
+  entry: string;
+  allowNewFiles: boolean;
+  files: Array<{ path: string; content: string; editable: boolean; custom: boolean }>;
+  steps: Array<{ id: string; title: string; instructions: string; hintCount: number; checks: Array<{ check: WebCheck; label: string }> }>;
+  stepsPassed: string[];
+  hints: Record<string, string[]>;
+  status: LabAttempt["status"];
+}
+
+const WEB_MAX_FILE_BYTES = 64 * 1024;
+const WEB_MAX_TOTAL_BYTES = 512 * 1024;
+const WEB_MAX_FILES = 30;
+
+/**
+ * What a web lab may keep in its draft: the editable starter files plus, when
+ * ui.allowNewFiles is on, files the learner created (.html/.css/.js only).
+ * Read-only starter files always come from the spec.
+ */
+export function sanitizeWebFiles(spec: WebLabSpec, submitted: { path: string; content: string }[]): { path: string; content: string }[] {
+  const starter = new Map(spec.files.map((f) => [f.path, f]));
+  const seen = new Set<string>();
+  const out: { path: string; content: string }[] = [];
+  let total = 0;
+  for (const f of submitted) {
+    if (seen.has(f.path)) continue;
+    const base = starter.get(f.path);
+    if (base ? !base.editable : !spec.ui.allowNewFiles || !WEB_NEW_FILE_RE.test(f.path)) continue;
+    const bytes = Buffer.byteLength(f.content, "utf8");
+    if (bytes > WEB_MAX_FILE_BYTES) throw new HttpError(413, `${f.path} is larger than 64 KiB`);
+    total += bytes;
+    seen.add(f.path);
+    out.push({ path: f.path, content: f.content });
+  }
+  if (total > WEB_MAX_TOTAL_BYTES) throw new HttpError(413, "Your files add up to more than 512 KiB");
+  if (spec.files.length + out.filter((f) => !starter.has(f.path)).length > WEB_MAX_FILES) throw new HttpError(413, `A web lab can hold at most ${WEB_MAX_FILES} files`);
+  return out;
+}
+
+/** Starter files merged with the learner's draft, then any files they added. */
+export function mergeWebDraft(spec: WebLabSpec, draft: LabAttempt["draft"]): WebPayload["files"] {
+  const saved = new Map((draft?.files ?? []).map((f) => [f.path, f.content]));
+  const starter = spec.files.map((f) => ({
+    path: f.path,
+    content: f.editable && saved.has(f.path) ? (saved.get(f.path) as string) : f.content,
+    editable: f.editable,
+    custom: false,
+  }));
+  const known = new Set(spec.files.map((f) => f.path));
+  const added = spec.ui.allowNewFiles
+    ? (draft?.files ?? []).filter((f) => !known.has(f.path) && WEB_NEW_FILE_RE.test(f.path)).map((f) => ({ path: f.path, content: f.content, editable: true, custom: true }))
+    : [];
+  return [...starter, ...added];
+}
+
+export function buildWebPayload(attempt: LabAttempt, version: LabVersion, lab: Lab): WebPayload {
+  const spec = version.spec;
+  if (!isWebSpec(spec)) throw new HttpError(400, "Not a web lab");
+  return {
+    attemptId: attempt.id,
+    lab: { id: lab.id, slug: lab.slug, title: spec.metadata.title, version: version.version, description: spec.metadata.description },
+    entry: spec.runtime.entry,
+    allowNewFiles: spec.ui.allowNewFiles,
+    files: mergeWebDraft(spec, attempt.draft),
+    steps: spec.steps.map((step) => ({
+      id: step.id,
+      title: step.title,
+      instructions: step.instructions,
+      hintCount: step.hints.length,
+      // Checks run in the learner's browser, so they are sent as-is (like terminal check scripts).
+      checks: step.checks.map((c) => ({ check: c as WebCheck, label: describeWebCheck(c as WebCheck) })),
+    })),
+    stepsPassed: attempt.steps_passed ?? [],
+    hints: revealedHints(spec, attempt),
+    status: attempt.status,
+  };
+}
+
+/** Payload for whichever runtime the version uses. */
+export async function buildLabPayload(attempt: LabAttempt, version: LabVersion, lab: Lab, item: Item | null) {
+  if (version.runtime_type === "terminal") return buildTerminalPayload(attempt, version, lab, item);
+  if (version.runtime_type === "web") return buildWebPayload(attempt, version, lab);
+  return buildCompilePayload(attempt, version, lab);
+}
+
+// ── Step evaluation shared by every runtime ─────────────────────────────────
 export async function recordValidation(
   attempt: LabAttempt,
   rows: Array<{ stepId: string; checkId: string; passed: boolean; source: "server" | "client"; details?: unknown }>,

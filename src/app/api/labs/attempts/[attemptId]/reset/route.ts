@@ -1,15 +1,16 @@
 import { z } from "zod";
 import { HttpError, handle, readJson } from "@/lib/http";
 import { attemptContext } from "@/lib/labs/route-helpers";
-import { mergeDraft } from "@/lib/labs/server";
+import { mergeDraft, mergeWebDraft } from "@/lib/labs/server";
 import { logEvent } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/server";
-import type { CompileLabSpec, TerminalLabSpec } from "@/lib/labs/spec";
+import type { CompileLabSpec, TerminalLabSpec, WebLabSpec } from "@/lib/labs/spec";
 
 const bodySchema = z.object({ toStep: z.string().max(100).optional() });
 
 /**
- * Compile labs: reset the editor files to the starter code.
+ * Compile and web labs: reset the editor files to the starter code
+ * (web labs also drop files the learner added).
  * Terminal labs: "reset to step N" — returns the solution scripts for the
  * steps before N so the client can replay them hidden after a relaunch.
  */
@@ -22,6 +23,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ att
       const spec = version.spec as CompileLabSpec;
       await createAdminClient().from("lab_attempts").update({ draft: null }).eq("id", attempt.id);
       return Response.json({ files: mergeDraft(spec, null) });
+    }
+    if (version.runtime_type === "web") {
+      await createAdminClient().from("lab_attempts").update({ draft: null }).eq("id", attempt.id);
+      return Response.json({ files: mergeWebDraft(version.spec as WebLabSpec, null) });
     }
 
     const spec = version.spec as TerminalLabSpec;

@@ -10,6 +10,7 @@ import { LearnSidebar, type SidebarSection } from "@/components/learn/learn-side
 import { QuizPlayer, type QuizSubmitResponse } from "@/components/learn/quiz-player";
 import { TerminalLabCard } from "@/components/learn/terminal-lab-card";
 import { CompileLab } from "@/components/lab/compile-lab";
+import { WebLab } from "@/components/lab/web-lab";
 import { TutorChat } from "@/components/ai/tutor-chat";
 import { isTutorAvailable } from "@/lib/settings";
 import { KIND_META } from "@/components/course/item-icon";
@@ -19,9 +20,9 @@ import { flattenOutline, getOutline } from "@/lib/catalog";
 import { getCourseProgress, touchItem } from "@/lib/progress";
 import { createAdminClient } from "@/lib/supabase/server";
 import { parseBlocks } from "@/lib/blocks/schema";
-import { buildCompilePayload, buildTerminalPayload, loadCurrentLab, startAttempt } from "@/lib/labs/server";
-import { isTerminalSpec } from "@/lib/labs/spec";
-import type { Article, Item, Question, Quiz } from "@/lib/types";
+import { buildCompilePayload, buildTerminalPayload, buildWebPayload, loadCurrentLab, startAttempt } from "@/lib/labs/server";
+import { isTerminalSpec, isWebSpec } from "@/lib/labs/spec";
+import type { Article, Item, Question, Quiz, RuntimeType } from "@/lib/types";
 
 type Props = { params: Promise<{ slug: string; itemId: string }> };
 
@@ -54,7 +55,7 @@ export default async function LearnPage({ params }: Props) {
 
   const labIds = flat.filter((i) => i.lab_id).map((i) => i.lab_id as string);
   const { data: labRows } = labIds.length ? await createAdminClient().from("labs").select("id, runtime_type").in("id", labIds) : { data: [] };
-  const runtimeByLab = new Map((labRows ?? []).map((l: { id: string; runtime_type: "terminal" | "compile" }) => [l.id, l.runtime_type]));
+  const runtimeByLab = new Map((labRows ?? []).map((l: { id: string; runtime_type: RuntimeType }) => [l.id, l.runtime_type]));
 
   const sections: SidebarSection[] = outline.map((s) => ({
     id: s.id,
@@ -209,6 +210,26 @@ export default async function LearnPage({ params }: Props) {
           />
           {navFooter()}
           {tutorOn && <TutorChat itemId={item.id} kind="lab" />}
+        </div>
+      );
+    }
+
+    if (isWebSpec(lab.version.spec)) {
+      return (
+        <div className="mx-auto w-full max-w-3xl space-y-8 px-4 py-10 md:px-8">
+          {header}
+          <WebLab
+            payload={buildWebPayload(attempt, lab.version, lab.lab)}
+            nextHref={nextHref}
+            tutorItemId={tutorOn ? item.id : null}
+            context={{
+              courseTitle: course.title,
+              courseHref: `/courses/${course.slug}`,
+              itemTitle: item.title,
+              estimatedMinutes: lab.version.spec.metadata.estimatedMinutes ?? item.estimated_minutes,
+            }}
+          />
+          {navFooter()}
         </div>
       );
     }

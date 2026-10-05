@@ -3,7 +3,7 @@ import { HttpError, handle, readJson } from "@/lib/http";
 import { attemptContext } from "@/lib/labs/route-helpers";
 import { evaluateAttempt, recordValidation } from "@/lib/labs/server";
 import { createAdminClient } from "@/lib/supabase/server";
-import type { TerminalLabSpec } from "@/lib/labs/spec";
+import type { TerminalLabSpec, WebLabSpec } from "@/lib/labs/spec";
 
 const bodySchema = z.object({
   results: z
@@ -20,14 +20,14 @@ const bodySchema = z.object({
 });
 
 /**
- * Terminal: the browser reports check results. The server validates that each
+ * Terminal and web: the browser reports check results. The server validates that each
  * step/check belongs to the lab version and records them with source = client
  * (design §6). It cannot re-run the check, so these are self-verified.
  */
 export async function POST(request: Request, { params }: { params: Promise<{ attemptId: string }> }) {
   return handle(async () => {
     const { attempt, version } = await attemptContext(request, (await params).attemptId);
-    if (version.runtime_type !== "terminal") throw new HttpError(400, "Client results are only accepted for terminal labs");
+    if (version.runtime_type === "compile") throw new HttpError(400, "Coding labs are checked on the server via /check");
     const { results } = await readJson(request, bodySchema);
 
     // Rate limit: at most 120 reported results per minute per attempt.
@@ -38,10 +38,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ att
       .gte("created_at", new Date(Date.now() - 60_000).toISOString());
     if ((count ?? 0) + results.length > 120) throw new HttpError(429, "Too many check results. Slow down a little.");
 
-    const spec = version.spec as TerminalLabSpec;
+    const spec = version.spec as TerminalLabSpec | WebLabSpec;
     for (const r of results) {
       const step = spec.steps.find((s) => s.id === r.stepId);
-      const check = step?.checks.find((c) => (c as { id: string }).id === r.checkId);
+      const check = (step?.checks as { id: string; type: string }[] | undefined)?.find((c) => c.id === r.checkId);
       if (!step || !check) throw new HttpError(400, `Unknown step or check: ${r.stepId}/${r.checkId}`);
       if (check.type === "challenge.answer") throw new HttpError(400, "Challenge answers are verified on the server via /answer");
     }

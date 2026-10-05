@@ -32,7 +32,7 @@ export default async function LabBuilderPage({ params }: { params: Promise<{ id:
     <div className="space-y-6 p-4 md:p-8">
       <div className="space-y-3">
         <Link href="/studio/labs" className="eyebrow hover:underline">← Labs</Link>
-        <PageHeader title={lab.title} description={`${lab.runtime_type === "terminal" ? "Terminal" : "Coding"} lab · slug ${lab.slug}`} />
+        <PageHeader title={lab.title} description={`${lab.runtime_type === "terminal" ? "Terminal" : lab.runtime_type === "web" ? "Web page" : "Coding"} lab · slug ${lab.slug}`} />
       </div>
       <LabEditor
         labId={lab.id}

@@ -13,6 +13,7 @@ export interface TutorContext {
   run?: { verdict?: string; stdout?: string; stderr?: string; compileOutput?: string };
   check?: string;
   terminal?: string;
+  console?: string;
 }
 
 interface Msg {

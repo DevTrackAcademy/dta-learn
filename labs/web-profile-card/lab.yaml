@@ -1,0 +1,221 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: web-profile-card
+  title: Build a profile card
+  description: HTML structure, CSS styling and a JavaScript theme toggle, across several files with a live preview.
+  tags: [html, css, javascript]
+  difficulty: beginner
+  estimatedMinutes: 25
+runtime:
+  type: web
+  entry: index.html
+files:
+  - path: index.html
+    content: |
+      <!doctype html>
+      <html lang="en">
+        <head>
+          <meta charset="utf-8" />
+          <meta name="viewport" content="width=device-width, initial-scale=1" />
+          <title>My profile</title>
+          <link rel="stylesheet" href="styles.css" />
+        </head>
+        <body>
+          <main class="card">
+            <!-- Step 1: add your name in an <h1>, a short bio in a <p class="bio">,
+                 and a <ul class="skills"> with at least three <li> skills. -->
+
+            <button id="theme-toggle" type="button">Toggle theme</button>
+          </main>
+          <script src="script.js"></script>
+        </body>
+      </html>
+  - path: styles.css
+    content: |
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: #f4f1ea;
+      }
+
+      /* Step 2: style the .card here */
+
+      /* Step 3: a body.dark rule for the dark theme */
+  - path: script.js
+    content: |
+      // Step 3: log "Profile ready" and make #theme-toggle switch the "dark" class on <body>.
+  - path: README.md
+    editable: false
+    content: |
+      # Profile card lab
+
+      - index.html: the page structure
+      - styles.css: how it looks
+      - script.js: how it behaves
+
+      The preview on the right re-renders as you type. Use the + button in the
+      file list to add new pages.
+ui:
+  layout: editor-preview
+  allowNewFiles: true
+steps:
+  - id: structure
+    title: Mark up the card
+    instructions: |
+      Inside `<main class="card">` in **index.html**, add:
+
+      - an `<h1>` with your name
+      - a `<p class="bio">` with one sentence about you
+      - a `<ul class="skills">` with **at least three** `<li>` items
+
+      Watch the preview update as you type.
+    checks:
+      - type: dom.text
+        selector: .card h1
+        title: The card has an <h1> with your name
+      - type: dom.text
+        selector: .card p.bio
+        title: There is a <p class="bio">
+      - type: dom.count
+        selector: ul.skills > li
+        min: 3
+        title: At least three skills in ul.skills
+    hints:
+      - "A list looks like `<ul class=\"skills\"><li>HTML</li><li>CSS</li><li>JS</li></ul>`."
+
+  - id: style
+    title: Style the card
+    instructions: |
+      In **styles.css**, give `.card`:
+
+      - a white background (`#fff`)
+      - rounded corners: `border-radius: 16px`
+      - some breathing room: `padding: 24px`
+
+      Then make the `h1` color `#ff6b35`.
+    checks:
+      - type: css.property
+        selector: .card
+        property: background-color
+        equals: "#fff"
+      - type: css.property
+        selector: .card
+        property: border-radius
+        equals: 16px
+      - type: css.property
+        selector: .card
+        property: padding-top
+        equals: 24px
+        title: .card has 24px of padding
+      - type: css.property
+        selector: .card h1
+        property: color
+        equals: "#ff6b35"
+    hints:
+      - "`.card { background: #fff; border-radius: 16px; padding: 24px; }`"
+      - "Target the heading with `.card h1 { color: #ff6b35; }` (or just `h1`)."
+
+  - id: interact
+    title: Add a theme toggle
+    instructions: |
+      In **script.js**:
+
+      1. Log `Profile ready` to the console with `console.log`.
+      2. When **#theme-toggle** is clicked, toggle the class `dark` on `<body>`.
+
+      Then add a `body.dark` rule in **styles.css** with a dark background, and try the button in the preview.
+    checks:
+      - type: console.logged
+        pattern: Profile ready
+      - type: js.assert
+        title: Clicking the button toggles body.dark on and off
+        script: |
+          if (document.body.classList.contains("dark")) return "body should not start with the dark class";
+          click("#theme-toggle");
+          await sleep(20);
+          if (!document.body.classList.contains("dark")) return "After one click, <body> should have the class dark";
+          click("#theme-toggle");
+          await sleep(20);
+          return !document.body.classList.contains("dark") || "A second click should remove the dark class again";
+      - type: file.contains
+        path: styles.css
+        pattern: body\.dark\s*\{
+        title: styles.css has a body.dark rule
+    hints:
+      - "`document.querySelector('#theme-toggle').addEventListener('click', () => { ... })`"
+      - "`document.body.classList.toggle('dark')` adds the class if it's missing and removes it if it's there."
+
+  - id: second-page
+    title: Add a contact page
+    instructions: |
+      Websites have more than one page. Use the **+** button in the file list to
+      create **contact.html** with an `<h1>Contact</h1>`, and link it from
+      **index.html** with `<a href="contact.html">Contact me</a>`.
+
+      Click the link in the preview to open your new page. The address bar
+      lets you switch between pages too.
+    checks:
+      - type: file.exists
+        path: contact.html
+      - type: dom.exists
+        selector: a[href="contact.html"]
+        title: index.html links to contact.html
+      - type: dom.text
+        page: contact.html
+        selector: h1
+        equals: Contact
+        title: contact.html has <h1>Contact</h1>
+    hints:
+      - "Name the new file exactly `contact.html`. It gets a starter HTML skeleton."
+solution:
+  index.html: |
+    <!doctype html>
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>My profile</title>
+        <link rel="stylesheet" href="styles.css" />
+      </head>
+      <body>
+        <main class="card">
+          <h1>Ada Lovelace</h1>
+          <p class="bio">I write programs for engines that don't exist yet.</p>
+          <ul class="skills">
+            <li>HTML</li>
+            <li>CSS</li>
+            <li>JavaScript</li>
+          </ul>
+          <a href="contact.html">Contact me</a>
+          <button id="theme-toggle" type="button">Toggle theme</button>
+        </main>
+        <script src="script.js"></script>
+      </body>
+    </html>
+  styles.css: |
+    body {
+      font-family: system-ui, sans-serif;
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #f4f1ea;
+    }
+    .card { background: #fff; border-radius: 16px; padding: 24px; }
+    .card h1 { color: #ff6b35; }
+    body.dark { background: #1b1f3b; }
+  script.js: |
+    console.log("Profile ready");
+    document.querySelector("#theme-toggle").addEventListener("click", () => {
+      document.body.classList.toggle("dark");
+    });
+  contact.html: |
+    <!doctype html>
+    <html lang="en">
+      <head><meta charset="utf-8" /><title>Contact</title></head>
+      <body><h1>Contact</h1></body>
+    </html>

@@ -296,4 +296,76 @@ SELECT department, COUNT(*) FROM employees GROUP BY department;
       },
     ],
   },
+  {
+    slug: "web-foundations",
+    title: "Web Foundations: HTML, CSS & JavaScript",
+    subtitle: "Build real web pages in an in-browser editor and watch them render live as you type.",
+    description: `
+Every website is built from three languages: **HTML** for structure, **CSS** for style and **JavaScript** for behaviour. In this course you write all three in an editor with separate files, just like a real project, and see the page update live next to your code.
+
+**What you'll do**
+
+- Structure a page with semantic HTML
+- Style it with CSS selectors, colours and spacing
+- Make it interactive with JavaScript events
+- Split a site across several pages and link them together
+`,
+    level: "beginner",
+    tags: ["html", "css", "javascript"],
+    skills: ["HTML", "CSS", "JavaScript", "DOM"],
+    hours: 1.5,
+    isFree: true,
+    sections: [
+      {
+        title: "Your first page",
+        description: "HTML, CSS and JavaScript working together.",
+        items: [
+          {
+            kind: "article",
+            title: "How a web page is put together",
+            preview: true,
+            minutes: 5,
+            blocks: [
+              md(`
+## Three files, three jobs
+
+A browser loads an **HTML** file first. That file pulls in a **stylesheet** and a **script**:
+`),
+              {
+                type: "code",
+                data: {
+                  language: "html",
+                  filename: "index.html",
+                  code: '<!doctype html>\n<html lang="en">\n  <head>\n    <link rel="stylesheet" href="styles.css" />\n  </head>\n  <body>\n    <h1>Hello!</h1>\n    <button id="btn">Click me</button>\n    <script src="script.js"></script>\n  </body>\n</html>',
+                },
+              },
+              { type: "code", data: { language: "css", filename: "styles.css", code: "h1 {\n  color: #ff6b35;   /* selector { property: value; } */\n}" } },
+              { type: "code", data: { language: "javascript", filename: "script.js", code: 'document.querySelector("#btn").addEventListener("click", () => {\n  console.log("clicked!");\n});' } },
+              md(`
+## Web labs
+
+In web labs the editor shows every file of the project on the left. Edit any of them and the **live preview** re-renders a moment after you stop typing.
+
+- **Ctrl/Cmd + Enter** re-runs the page, **Ctrl/Cmd + S** saves and re-runs.
+- \`console.log\` output and errors appear in the **Console** under the preview.
+- Use the **+** button to add new \`.html\`, \`.css\` or \`.js\` files.
+- **Check** (Ctrl/Cmd + Shift + Enter) loads a fresh copy of your page and tests it.
+`),
+              { type: "callout", data: { tone: "tip", title: "Device sizes", md: "The phone and tablet buttons above the preview resize it, so you can test responsive CSS." } },
+            ],
+          },
+          { kind: "lab", title: "Lab: build a profile card", lab: "web-profile-card", minutes: 25 },
+          {
+            kind: "quiz",
+            title: "Quiz: web basics",
+            questions: [
+              { type: "single", prompt: "Which tag links an external stylesheet?", options: ['`<style src="styles.css">`', '`<link rel="stylesheet" href="styles.css">`', '`<css href="styles.css">`', '`<script href="styles.css">`'], correct: [1] },
+              { type: "single", prompt: "What does `document.body.classList.toggle('dark')` do?", options: ["Always adds the class", "Always removes the class", "Adds it if missing, removes it if present", "Renames the body element"], correct: [2] },
+              { type: "code_output", prompt: "What is logged?", code: "console.log([1, 2, 3].length);", codeLanguage: "javascript", accepted: ["3"] },
+            ],
+          },
+        ],
+      },
+    ],
+  },
 ];

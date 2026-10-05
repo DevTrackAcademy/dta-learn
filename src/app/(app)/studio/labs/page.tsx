@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Code2, Plus, SquareTerminal } from "lucide-react";
+import { Plus } from "lucide-react";
+import { RUNTIME_LABELS, RuntimeIcon } from "@/components/course/item-icon";
 import { Chip, EmptyState, PageHeader } from "@/components/ui";
 import { requireStaff } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -26,14 +27,14 @@ export default async function StudioLabs() {
       <PageHeader
         eyebrow="Studio"
         title="Labs"
-        description="A lab is data: a versioned lab.yaml with steps, typed checks and hints. Terminal labs run in the learner's browser; coding labs are graded on Judge0."
+        description="A lab is data: a versioned lab.yaml with steps, typed checks and hints. Terminal labs run in the learner's browser; coding labs are graded on Judge0; web labs render HTML, CSS and JavaScript live."
       />
-      <div className="grid gap-4 md:grid-cols-2">
-        {(["terminal", "compile"] as const).map((runtime) => (
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {(["terminal", "compile", "web"] as const).map((runtime) => (
           <form key={runtime} action={createLab} className="card-brut flex flex-col gap-3 p-5 sm:flex-row sm:items-end">
             <input type="hidden" name="runtime" value={runtime} />
             <div className="flex-1">
-              <label className="label-brut" htmlFor={`new-${runtime}`}>New {runtime === "terminal" ? "terminal" : "coding"} lab</label>
+              <label className="label-brut" htmlFor={`new-${runtime}`}>New {RUNTIME_LABELS[runtime]} lab</label>
               <input id={`new-${runtime}`} name="title" placeholder="Title" className="input-brut input-sm" />
             </div>
             <button type="submit" className="btn btn-primary btn-sm"><Plus className="size-4" /> Create</button>
@@ -46,11 +47,11 @@ export default async function StudioLabs() {
           {labs.map((l) => (
             <Link key={l.id} href={`/studio/labs/${l.id}`} className="card-brut card-hover space-y-3 p-5">
               <div className="flex items-center gap-2">
-                {l.runtime_type === "terminal" ? <SquareTerminal className="size-5" /> : <Code2 className="size-5" />}
+                <RuntimeIcon runtime={l.runtime_type} />
                 <span className="min-w-0 flex-1 truncate font-display text-lg font-bold">{l.title}</span>
               </div>
               <div className="flex flex-wrap gap-1.5">
-                <Chip tone={l.runtime_type === "terminal" ? "sky" : "yellow"}>{l.runtime_type}</Chip>
+                <Chip tone={l.runtime_type === "terminal" ? "sky" : l.runtime_type === "web" ? "mint" : "yellow"}>{l.runtime_type}</Chip>
                 <Chip tone="sunk">v{latest.get(l.id) ?? 0}</Chip>
               </div>
               <p className="font-mono text-[11px] text-ink/60">{l.slug} · updated {relativeTime(l.updated_at)}</p>
@@ -58,7 +59,7 @@ export default async function StudioLabs() {
           ))}
         </div>
       ) : (
-        <EmptyState title="No labs yet" description="Create a terminal or coding lab above, then attach it to a lab item in a course." />
+        <EmptyState title="No labs yet" description="Create a terminal, coding or web lab above, then attach it to a lab item in a course." />
       )}
     </div>
   );

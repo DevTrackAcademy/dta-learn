@@ -1,6 +1,6 @@
 import { handle } from "@/lib/http";
 import { attemptContext } from "@/lib/labs/route-helpers";
-import { buildCompilePayload, buildTerminalPayload } from "@/lib/labs/server";
+import { buildLabPayload } from "@/lib/labs/server";
 import { createAdminClient } from "@/lib/supabase/server";
 
 type Ctx = { params: Promise<{ attemptId: string }> };
@@ -9,8 +9,7 @@ type Ctx = { params: Promise<{ attemptId: string }> };
 export async function GET(request: Request, { params }: Ctx) {
   return handle(async () => {
     const { attempt, version, lab, item } = await attemptContext(request, (await params).attemptId);
-    const payload =
-      version.runtime_type === "terminal" ? await buildTerminalPayload(attempt, version, lab, item) : await buildCompilePayload(attempt, version, lab);
+    const payload = await buildLabPayload(attempt, version, lab, item);
     return Response.json({ runtime: version.runtime_type, payload });
   });
 }

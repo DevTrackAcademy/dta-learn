@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Award, CheckCircle2, Code2, Flame, PlayCircle, SquareTerminal } from "lucide-react";
+import { ArrowRight, Award, CheckCircle2, Flame, PlayCircle } from "lucide-react";
 import { ButtonLink, Chip, Container, EmptyState, Eyebrow, Progress, StatTile } from "@/components/ui";
 import { CourseCard } from "@/components/course/course-card";
-import { KIND_META } from "@/components/course/item-icon";
+import { KIND_META, RUNTIME_ICONS } from "@/components/course/item-icon";
 import { displayName, requireViewer } from "@/lib/auth";
 import { loadDashboard } from "@/lib/dashboard";
 import { formatDate, pluralize, relativeTime } from "@/lib/utils";
@@ -99,7 +99,7 @@ export default async function DashboardPage() {
               <Eyebrow>Lab progress</Eyebrow>
               <div className="grid gap-4 sm:grid-cols-2">
                 {data.labs.map((l) => {
-                  const Icon = l.runtime === "terminal" ? SquareTerminal : Code2;
+                  const Icon = RUNTIME_ICONS[l.runtime];
                   const inner = (
                     <>
                       <div className="flex items-center gap-2">

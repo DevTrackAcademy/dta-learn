@@ -2,7 +2,7 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/server";
 import { attachCounts, type CourseSummary } from "@/lib/catalog";
 import { serverEnv } from "@/lib/env";
-import type { Certificate, Course, Enrollment, Item } from "@/lib/types";
+import type { Certificate, Course, Enrollment, Item, RuntimeType } from "@/lib/types";
 
 export interface DashboardCourse {
   course: CourseSummary;
@@ -17,7 +17,7 @@ export interface DashboardCourse {
 export interface DashboardLab {
   attemptId: string;
   title: string;
-  runtime: "terminal" | "compile";
+  runtime: RuntimeType;
   status: string;
   stepsPassed: number;
   stepsTotal: number;
@@ -97,7 +97,7 @@ export async function loadDashboard(userId: string): Promise<DashboardData> {
     });
 
   // Labs
-  const attempts = (attemptsRes.data ?? []) as { id: string; lab_version_id: string; item_id: string | null; course_id: string | null; runtime_type: "terminal" | "compile"; status: string; steps_passed: string[]; updated_at: string }[];
+  const attempts = (attemptsRes.data ?? []) as { id: string; lab_version_id: string; item_id: string | null; course_id: string | null; runtime_type: RuntimeType; status: string; steps_passed: string[]; updated_at: string }[];
   const versionIds = [...new Set(attempts.map((a) => a.lab_version_id))];
   const versionsRes = versionIds.length ? await admin.from("lab_versions").select("id, spec").in("id", versionIds) : { data: [] };
   const specById = new Map(((versionsRes.data ?? []) as { id: string; spec: { metadata: { title: string }; steps: { id: string; checks: unknown[] }[] } }[]).map((v) => [v.id, v.spec]));

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { getViewer } from "@/lib/auth";
 import { loadItemForViewer } from "@/lib/access";
 import { HttpError, assertSameOrigin, handle, readJson } from "@/lib/http";
-import { buildCompilePayload, buildTerminalPayload, loadCurrentLab, startAttempt } from "@/lib/labs/server";
+import { buildLabPayload, loadCurrentLab, startAttempt } from "@/lib/labs/server";
 
 const bodySchema = z.object({ itemId: z.string().uuid() });
 
@@ -20,10 +20,7 @@ export async function POST(request: Request) {
     if (!lab) throw new HttpError(404, "This lab has not been published yet");
 
     const attempt = await startAttempt(viewer.user.id, loaded.item, lab.version);
-    const payload =
-      lab.version.runtime_type === "terminal"
-        ? await buildTerminalPayload(attempt, lab.version, lab.lab, loaded.item)
-        : await buildCompilePayload(attempt, lab.version, lab.lab);
+    const payload = await buildLabPayload(attempt, lab.version, lab.lab, loaded.item);
     return Response.json({ attemptId: attempt.id, runtime: lab.version.runtime_type, payload });
   });
 }

@@ -9,7 +9,7 @@ import { audit } from "@/lib/events";
 import { enroll } from "@/lib/access";
 import { createAdminClient } from "@/lib/supabase/server";
 import { estimateReadingMinutes, parseBlocks } from "@/lib/blocks/schema";
-import { COMPILE_LAB_TEMPLATE, TERMINAL_LAB_TEMPLATE, parseLabYaml, type LabSpec } from "@/lib/labs/spec";
+import { COMPILE_LAB_TEMPLATE, TERMINAL_LAB_TEMPLATE, WEB_LAB_TEMPLATE, parseLabYaml, type LabSpec } from "@/lib/labs/spec";
 import { CHALLENGE_GENERATORS } from "@/lib/labs/challenges";
 import { getCompiler } from "@/lib/compile/provider";
 import { StudioError, assertCourseEditor, assertLabEditor, courseIdForItem, courseIdForSection, uniqueSlug } from "@/lib/studio";
@@ -386,7 +386,7 @@ async function validateRefs(spec: LabSpec): Promise<string[]> {
   if (spec.runtime.type === "compile") {
     const { data } = await admin.from("compile_languages").select("slug").eq("slug", spec.runtime.language).maybeSingle();
     if (!data) errors.push(`runtime.language: "${spec.runtime.language}" is not a configured language`);
-  } else {
+  } else if (spec.runtime.type === "terminal") {
     const [slug, version] = spec.runtime.image.split(":");
     let q = admin.from("sandbox_images").select("id").eq("slug", slug);
     if (version) q = q.eq("version", Number(version));
@@ -414,10 +414,12 @@ async function resolveImageId(spec: LabSpec): Promise<string | null> {
 
 export async function createLab(formData: FormData): Promise<void> {
   const viewer = await requireStaff();
-  const runtime = formData.get("runtime") === "compile" ? "compile" : "terminal";
-  const title = String(formData.get("title") ?? "").trim() || (runtime === "compile" ? "New coding exercise" : "New terminal lab");
+  const requested = formData.get("runtime");
+  const runtime = requested === "compile" || requested === "web" ? requested : "terminal";
+  const title =
+    String(formData.get("title") ?? "").trim() || (runtime === "compile" ? "New coding exercise" : runtime === "web" ? "New web page lab" : "New terminal lab");
   const slug = await uniqueSlug("labs", slugify(title));
-  const template = runtime === "compile" ? COMPILE_LAB_TEMPLATE : TERMINAL_LAB_TEMPLATE;
+  const template = runtime === "compile" ? COMPILE_LAB_TEMPLATE : runtime === "web" ? WEB_LAB_TEMPLATE : TERMINAL_LAB_TEMPLATE;
   const doc = YAML.parseDocument(template);
   doc.setIn(["metadata", "slug"], slug);
   doc.setIn(["metadata", "title"], title);

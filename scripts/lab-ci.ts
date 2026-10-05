@@ -10,12 +10,28 @@
  *
  * Compile labs: if JUDGE0_URL is set, assert the starter code fails at least
  * one case and the reference solution passes every case.
+ *
+ * Web labs: the reference solution must pass every file check, and every
+ * page a check loads must exist. DOM checks need a real browser and are not
+ * run here; try the lab in the app before publishing.
  */
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { isCompileSpec, isTerminalSpec, parseLabYaml, type CompileCheck, type CompileLabSpec, type TerminalCheck, type TerminalLabSpec } from "../src/lib/labs/spec";
+import {
+  isCompileSpec,
+  isTerminalSpec,
+  isWebSpec,
+  parseLabYaml,
+  type CompileCheck,
+  type CompileLabSpec,
+  type TerminalCheck,
+  type TerminalLabSpec,
+  type WebCheck,
+  type WebLabSpec,
+} from "../src/lib/labs/spec";
+import { evaluateFileCheck, isFileCheck } from "../src/lib/labs/web-preview";
 import { compileTerminalCheck, buildInitActions, mkdirForFile, absolutePath } from "../src/lib/labs/terminal-checks";
 import { compareOutput } from "../src/lib/compile/compare";
 import { Judge0Provider } from "../src/lib/compile/judge0";
@@ -131,6 +147,29 @@ const LANGUAGE_IDS: Record<string, number> = {
   ...(process.env.LABCI_LANGUAGE_IDS ? JSON.parse(process.env.LABCI_LANGUAGE_IDS) : {}),
 };
 
+function runWebLab(spec: WebLabSpec) {
+  const files = new Map(spec.files.map((f) => [f.path, f.content]));
+  for (const [p, content] of Object.entries(spec.solution ?? {})) files.set(p, content);
+  for (const step of spec.steps) {
+    for (const [p, content] of Object.entries(step.solution ?? {})) files.set(p, content);
+    const list = [...files].map(([path, content]) => ({ path, content }));
+    let dom = 0;
+    for (const raw of step.checks) {
+      const check = raw as WebCheck;
+      if (isFileCheck(check)) {
+        const r = evaluateFileCheck(check, list);
+        if (!r.passed) fail(`step "${step.id}" check "${check.id}": solution fails (${r.message})`);
+      } else {
+        dom++;
+        const page = ("page" in check && check.page) || spec.runtime.entry;
+        if (!files.has(page)) fail(`step "${step.id}" check "${check.id}": page "${page}" is not in the files or the solution`);
+      }
+    }
+    if (dom) console.log(`    · step "${step.id}": ${dom} browser check(s): need a real browser, not run by Lab CI`);
+  }
+  if (!spec.solution && spec.steps.every((s) => !s.solution)) warn("no reference solution: file checks were not verified");
+}
+
 async function main() {
   const dir = path.join(process.cwd(), "labs");
   const slugs = readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
@@ -148,6 +187,7 @@ async function main() {
     if (spec.metadata.slug !== slug) fail(`metadata.slug "${spec.metadata.slug}" must equal the folder name`);
     if (isTerminalSpec(spec)) runTerminalLab(slug, spec);
     else if (isCompileSpec(spec) && judge0) await runCompileLab(slug, spec, judge0, LANGUAGE_IDS[spec.runtime.language] ?? 0);
+    else if (isWebSpec(spec)) runWebLab(spec);
   }
 
   console.log(`\n${failures} failure(s), ${warnings} warning(s).`);

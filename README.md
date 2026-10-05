@@ -24,6 +24,7 @@ Completing every required item issues a **certificate** with a public verificati
 | File storage | **AWS S3** (`public/` images and video, `private/` downloads served through signed URLs) |
 | Terminal runtime | **CheerpX 1.3.9** in the browser, xterm.js, Zustand |
 | Compile runtime | **Judge0** (hosted RapidAPI or self-hosted CE) behind a `CompilerProvider` interface |
+| Web runtime | Multi-file HTML/CSS/JS in Monaco, live preview in a sandboxed `srcdoc` iframe (no server needed) |
 | Hosting | **AWS Amplify Hosting** (SSR compute) |
 
 ### How this differs from the system design document
@@ -70,7 +71,7 @@ Sign up in the app with an email listed in `ADMIN_EMAILS` and you become an admi
 
 1. Create a project at supabase.com. The **Mumbai (ap-south-1)** region matches the design.
 2. **Apply the schema.** Either:
-   - paste and run, in order, every file in `supabase/migrations/` in the SQL editor (`…_init.sql`, `…_reference_data.sql`, `…_cap_memory_limits.sql`, `…_payments_and_ai_tutor.sql`), or
+   - paste and run, in order, every file in `supabase/migrations/` in the SQL editor (`…_init.sql`, `…_reference_data.sql`, `…_cap_memory_limits.sql`, `…_payments_and_ai_tutor.sql`, `…_web_labs.sql`), or
    - run `npx supabase link --project-ref <ref>` and then `npx supabase db push`.
 3. **Set the keys** from Project Settings → API:
    - `NEXT_PUBLIC_SUPABASE_URL` is the Project URL.
@@ -217,9 +218,20 @@ steps:
 
 **Compile checks:** `program.io` and `sql.result_equals`. Both take `cases` (with `hidden: true` for hidden cases), `compare` (`trim`, `ordered`, `caseSensitive`, `floatTolerance`) and an optional hidden `prelude`.
 
+**Web labs** (`runtime: { type: web, entry: index.html }`) give learners an IDE-style editor: a file list (they can add their own `.html`/`.css`/`.js` files when `ui.allowNewFiles` is on), Monaco, and a live preview that re-renders as they type, with a console, page switcher and phone/tablet widths. Linked stylesheets and scripts are inlined into one document that runs in `<iframe sandbox="allow-scripts allow-forms allow-modals">` with no `allow-same-origin`, so learner code can't touch the app's cookies or storage (`src/lib/labs/web-preview.ts`). Example: `labs/web-profile-card`.
+
+**Web checks** (run on a fresh, hidden copy of the page; recorded as client-verified like terminal checks):
+
+- DOM: `dom.exists`, `dom.count` (`equals`/`min`/`max`), `dom.text` (`equals`/`pattern`), `dom.attribute`
+- Style: `css.property` (computed, so `red`, `#f00` and `rgb(255, 0, 0)` all match)
+- Behaviour: `console.logged`, `js.assert` (an async function body with `$`, `$$`, `click`, `type`, `text`, `style`, `sleep`, `logs`; return `true` or a failure message)
+- Files: `file.exists`, `file.contains`
+- DOM checks take an optional `page:` (default: `runtime.entry`)
+
 ```bash
 npm run labs:ci     # terminal labs: checks fail before / pass after each solution (real bash)
                     # compile labs: starter fails, solution passes on Judge0 (if JUDGE0_URL is set)
+                    # web labs: the solution passes every file check; DOM checks need a browser
 ```
 
 ---
@@ -294,14 +306,14 @@ A floating **Ask Glitch** button appears on articles, and an **Ask Glitch** butt
 src/
   app/
     (site)/            landing, catalog, course page, dashboard, auth, profile, certificates
-    (app)/learn/       learning player (article / quiz / compile lab / terminal lab card)
+    (app)/learn/       learning player (article / quiz / compile lab / web lab / terminal lab card)
     (app)/studio/      instructor & admin studio + server actions
     labs/terminal/     the ONLY cross-origin-isolated route (CheerpX)
     api/               items, quizzes, labs/attempts/*, uploads, files, beacons, certificates,
                        billing/* (checkout), webhooks/razorpay, ai/chat (Glitch)
   components/
     ui/                design-system primitives (buttons, cards, chips, inputs…)
-    lab/               compile lab (Monaco, output, tests)
+    lab/               compile lab (Monaco, output, tests) and web lab (files, live preview, console)
     lab-ui/            terminal lab (xterm, file manager, steps, boot overlay, store)
     studio/            course builder, block editor, quiz builder, lab builder, payments + AI settings…
     billing/           Razorpay Checkout button, cancel subscription

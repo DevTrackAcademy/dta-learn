@@ -15,7 +15,7 @@ import { flattenOutline, getCourseBySlug, getOutline } from "@/lib/catalog";
 import { getCourseProgress } from "@/lib/progress";
 import { createAdminClient } from "@/lib/supabase/server";
 import { formatDate, formatPrice, pluralize } from "@/lib/utils";
-import type { BillingPlan, Course } from "@/lib/types";
+import type { BillingPlan, Course, RuntimeType } from "@/lib/types";
 import { enrollAction } from "./actions";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ error?: string; purchased?: string }> };
@@ -42,8 +42,8 @@ export default async function CoursePage({ params, searchParams }: Props) {
   const labIds = items.filter((i) => i.lab_id).map((i) => i.lab_id as string);
   const { data: labs } = labIds.length
     ? await createAdminClient().from("labs").select("id, runtime_type").in("id", labIds)
-    : { data: [] as { id: string; runtime_type: "terminal" | "compile" }[] };
-  const runtimeByLab = new Map((labs ?? []).map((l: { id: string; runtime_type: "terminal" | "compile" }) => [l.id, l.runtime_type]));
+    : { data: [] as { id: string; runtime_type: RuntimeType }[] };
+  const runtimeByLab = new Map((labs ?? []).map((l: { id: string; runtime_type: RuntimeType }) => [l.id, l.runtime_type]));
 
   const certificate =
     viewer && progress
