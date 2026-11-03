@@ -1,0 +1,6 @@
+{
+  "title": "TCP three-way handshake",
+  "description": "Step through SYN, SYN-ACK and ACK between a client and a server. Props: showSeq (bool), autoplay (bool).",
+  "tailwind": true,
+  "default_props": { "showSeq": true, "autoplay": false }
+}

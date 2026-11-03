@@ -12,7 +12,7 @@ import { requireStaff } from "@/lib/auth";
 import { StudioError, assertCourseEditor } from "@/lib/studio";
 import { createAdminClient } from "@/lib/supabase/server";
 import { parseBlocks } from "@/lib/blocks/schema";
-import type { Item, Question, QuestionKey, Quiz } from "@/lib/types";
+import type { Interactive, Item, Question, QuestionKey, Quiz } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Studio · Edit item" };
 
@@ -32,8 +32,22 @@ export default async function ItemEditorPage({ params }: { params: Promise<{ id:
 
   let editor: React.ReactNode = null;
   if (item.kind === "article") {
-    const { data } = await admin.from("articles").select("blocks").eq("item_id", id).maybeSingle<{ blocks: unknown }>();
-    editor = <ArticleEditor itemId={id} initial={parseBlocks(data?.blocks ?? []).blocks} />;
+    const [{ data }, { data: library }] = await Promise.all([
+      admin.from("articles").select("blocks").eq("item_id", id).maybeSingle<{ blocks: unknown }>(),
+      admin.from("interactives").select("id, title, slug, description, current_version_id").order("title").returns<Pick<Interactive, "id" | "title" | "slug" | "description" | "current_version_id">[]>(),
+    ]);
+    const currentIds = (library ?? []).map((i) => i.current_version_id).filter((v): v is string => Boolean(v));
+    const { data: aspects } = currentIds.length ? await admin.from("interactive_versions").select("id, default_aspect").in("id", currentIds) : { data: [] };
+    const aspectBy = new Map(((aspects ?? []) as { id: string; default_aspect: string | null }[]).map((v) => [v.id, v.default_aspect]));
+    const interactives = (library ?? []).map((i) => ({
+      id: i.id,
+      title: i.title,
+      slug: i.slug,
+      description: i.description,
+      default_aspect: i.current_version_id ? aspectBy.get(i.current_version_id) ?? null : null,
+      published: Boolean(i.current_version_id),
+    }));
+    editor = <ArticleEditor itemId={id} initial={parseBlocks(data?.blocks ?? []).blocks} interactives={interactives} />;
   } else if (item.kind === "quiz") {
     const [{ data: quiz }, { data: questions }] = await Promise.all([
       admin.from("quizzes").select("*").eq("item_id", id).maybeSingle<Quiz>(),

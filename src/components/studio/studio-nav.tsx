@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookMarked, FlaskConical, Gauge, Image as ImageIcon, Settings, Users } from "lucide-react";
+import { BookMarked, FlaskConical, Gauge, Image as ImageIcon, Settings, Sparkles, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function StudioNav({ isAdmin }: { isAdmin: boolean }) {
@@ -11,6 +11,7 @@ export function StudioNav({ isAdmin }: { isAdmin: boolean }) {
     { href: "/studio", label: "Overview", icon: Gauge, exact: true },
     { href: "/studio/courses", label: "Courses", icon: BookMarked },
     { href: "/studio/labs", label: "Labs", icon: FlaskConical },
+    { href: "/studio/interactives", label: "Animations", icon: Sparkles },
     { href: "/studio/media", label: "Media", icon: ImageIcon },
     ...(isAdmin
       ? [

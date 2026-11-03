@@ -29,3 +29,10 @@ coverage/
 # local supabase state
 /supabase/.temp/
 /supabase/.branches/
+
+
+
+github-foundations/
+
+gh-found* 
+

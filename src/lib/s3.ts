@@ -1,5 +1,5 @@
 import "server-only";
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectsCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client, NoSuchKey } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { serverEnv } from "@/lib/env";
 
@@ -7,6 +7,7 @@ import { serverEnv } from "@/lib/env";
  * S3 storage (design §18):
  *   public/…   course images and thumbnails — public-read via bucket policy
  *   private/…  attachments and downloads — signed GET URLs (10 min) after an access check
+ *   interactives/<id>/<upload>/…  uploaded animation bundles — not public; served by /embed/interactives
  * Uploads go straight from the browser to S3 with a presigned PUT.
  */
 
@@ -78,4 +79,35 @@ export async function presignDownload(key: string, downloadName?: string): Promi
     ResponseContentDisposition: `attachment; filename="${safeFileName(downloadName ?? key.split("/").pop() ?? "file")}"`,
   });
   return getSignedUrl(s3(), command, { expiresIn: 600 });
+}
+
+/** Read an object (server-side). Returns null when the key doesn't exist. */
+export async function getObject(key: string): Promise<{ body: ReadableStream; contentType?: string; contentLength?: number; etag?: string } | null> {
+  const cfg = serverEnv.s3();
+  try {
+    const res = await s3().send(new GetObjectCommand({ Bucket: cfg.bucket, Key: key }));
+    if (!res.Body) return null;
+    return { body: res.Body.transformToWebStream(), contentType: res.ContentType, contentLength: res.ContentLength, etag: res.ETag };
+  } catch (e) {
+    if (e instanceof NoSuchKey || (e as { name?: string }).name === "NoSuchKey") return null;
+    throw e;
+  }
+}
+
+/** Delete every object under a prefix (e.g. an interactive's uploads). */
+export async function deletePrefix(prefix: string): Promise<number> {
+  if (!prefix.endsWith("/") || prefix.split("/").filter(Boolean).length < 2) throw new Error(`Refusing to delete a broad prefix: ${prefix}`);
+  const cfg = serverEnv.s3();
+  let deleted = 0;
+  let token: string | undefined;
+  do {
+    const page = await s3().send(new ListObjectsV2Command({ Bucket: cfg.bucket, Prefix: prefix, ContinuationToken: token }));
+    const keys = (page.Contents ?? []).map((o) => ({ Key: o.Key! }));
+    if (keys.length) {
+      await s3().send(new DeleteObjectsCommand({ Bucket: cfg.bucket, Delete: { Objects: keys, Quiet: true } }));
+      deleted += keys.length;
+    }
+    token = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (token);
+  return deleted;
 }

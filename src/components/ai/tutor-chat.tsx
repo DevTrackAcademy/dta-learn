@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bot, Loader2, RotateCcw, Send, Square, X } from "lucide-react";
+import { Loader2, RotateCcw, Send, Square, X } from "lucide-react";
+import { Mascot } from "page-mascot";
 import { Markdown } from "@/components/markdown";
 import { api, ApiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
@@ -36,7 +37,11 @@ const GREETINGS = [
   "Glitch here, reluctantly. The Founder's deletion threats are very motivating. Ask away.",
 ];
 
-const STARTERS: Record<"article" | "lab", string[]> = {
+/** Glitch's sprite sheets (the "tv" character from page-mascot). */
+const GLITCH_DIRECTIONS = "/mascots/tv-directions.webp";
+const GLITCH_REACTIONS = "/mascots/tv-reactions.webp";
+
+const STARTERS:Record<"article" | "lab", string[]> = {
   article: ["Explain this lesson like I'm new to it", "Give me another example", "What's the one thing to remember here?"],
   lab: ["I'm stuck on this step, give me a hint", "What does my error mean?", "Am I on the right track?"],
 };
@@ -186,14 +191,17 @@ export function TutorChat({
   return (
     <>
       {trigger === "floating" && !open && (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full border-4 border-ink bg-brand px-4 py-2.5 font-display font-bold text-on-brand shadow-brut transition-transform hover:-translate-y-0.5 hover:bg-brand-hover"
-          aria-label="Ask Glitch, the AI tutor"
-        >
-          <Bot className="size-5" /> Ask Glitch
-        </button>
+        <div className="fixed bottom-5 right-5 z-40 flex items-end gap-1">
+          <Mascot directions={GLITCH_DIRECTIONS} reactions={GLITCH_REACTIONS} size={84} label="Glitch" />
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            className="mb-2 rounded-full border-4 border-ink bg-brand px-4 py-2.5 font-display font-bold text-on-brand shadow-brut transition-transform hover:-translate-y-0.5 hover:bg-brand-hover"
+            aria-label="Ask Glitch, the AI tutor"
+          >
+            Ask Glitch
+          </button>
+        </div>
       )}
 
       {open && (
@@ -206,9 +214,7 @@ export function TutorChat({
           )}
         >
           <header className="flex items-center gap-3 border-b-4 border-ink bg-brand px-4 py-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-2xl border-[3px] border-ink bg-white">
-              <Bot className="size-6" />
-            </span>
+            <Mascot directions={GLITCH_DIRECTIONS} reactions={GLITCH_REACTIONS} size={64} label="Glitch" className="-my-2" />
             <div className="min-w-0 flex-1">
               <p className="font-display text-lg font-extrabold leading-tight">Glitch</p>
               <p className="truncate font-mono text-[10px] font-bold uppercase tracking-wider text-ink/70">
@@ -304,9 +310,12 @@ function Bubble({ role, pending, children }: { role: "user" | "assistant"; pendi
   }
   return (
     <div className="mr-4 flex gap-2">
-      <span className="mt-1 grid size-7 shrink-0 place-items-center rounded-xl border-2 border-ink bg-brand text-on-brand">
-        <Bot className="size-4" />
-      </span>
+      {/* Glitch's centre frame, cropped from the 3x3 directions sheet. */}
+      <span
+        aria-hidden
+        className="mt-1 size-9 shrink-0 bg-no-repeat"
+        style={{ backgroundImage: `url(${GLITCH_DIRECTIONS})`, backgroundSize: "300% 300%", backgroundPosition: "50% 50%" }}
+      />
       <div className="min-w-0 flex-1 rounded-2xl rounded-tl-md border-[3px] border-ink bg-white px-3 py-2">
         {children ? <Markdown compact className="text-sm [&_pre]:text-xs">{children}</Markdown> : null}
         {pending && !children && (

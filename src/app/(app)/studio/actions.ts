@@ -12,12 +12,14 @@ import { estimateReadingMinutes, parseBlocks } from "@/lib/blocks/schema";
 import { COMPILE_LAB_TEMPLATE, TERMINAL_LAB_TEMPLATE, WEB_LAB_TEMPLATE, parseLabYaml, type LabSpec } from "@/lib/labs/spec";
 import { CHALLENGE_GENERATORS } from "@/lib/labs/challenges";
 import { getCompiler } from "@/lib/compile/provider";
-import { StudioError, assertCourseEditor, assertLabEditor, courseIdForItem, courseIdForSection, uniqueSlug } from "@/lib/studio";
+import { StudioError, articlesUsingInteractive, assertCourseEditor, assertInteractiveEditor, assertLabEditor, courseIdForItem, courseIdForSection, uniqueSlug } from "@/lib/studio";
+import { BUNDLE_LIMITS, STARTER_FILES, aspectSchema, bundleContentType, codeFilesSchema, filePathSchema, packagesSchema, propsSchema } from "@/lib/interactives/document";
+import { deletePrefix, presignUpload } from "@/lib/s3";
 import { slugify } from "@/lib/utils";
 import { razorpay } from "@/lib/billing/razorpay";
 import { serverEnv } from "@/lib/env";
 import { saveAppSetting } from "@/lib/settings";
-import type { ItemKind } from "@/lib/types";
+import type { InteractiveVersion, ItemKind } from "@/lib/types";
 
 export type ActionResult<T = void> = { ok: true; data?: T } | { ok: false; error: string; errors?: string[] };
 
@@ -521,6 +523,200 @@ export async function deleteLab(labId: string): Promise<ActionResult> {
     const { error } = await createAdminClient().from("labs").delete().eq("id", labId);
     if (error) throw new StudioError(error.message);
     await audit({ actorId: viewer.user.id, action: "lab.delete", resourceType: "lab", resourceId: labId, before: lab });
+    revalidatePath("/studio", "layout");
+  });
+}
+
+// ═══ Interactive animations ═════════════════════════════════════════════════
+// A library of custom animations articles embed by id. Every save is a new
+// immutable version (like labs), so edits never break an article mid-read.
+
+const interactiveSettings = z.object({
+  default_props: propsSchema.default({}),
+  default_aspect: aspectSchema.nullable().default(null),
+});
+
+const HTML_PAGE = /\.html?$/i;
+
+async function insertInteractiveVersion(interactiveId: string, userId: string, row: Omit<InteractiveVersion, "id" | "interactive_id" | "version" | "created_at">) {
+  const admin = createAdminClient();
+  const { data: last } = await admin.from("interactive_versions").select("version").eq("interactive_id", interactiveId).order("version", { ascending: false }).limit(1).maybeSingle<{ version: number }>();
+  const version = (last?.version ?? 0) + 1;
+  const { data, error } = await admin
+    .from("interactive_versions")
+    .insert({ ...row, interactive_id: interactiveId, version, created_by: userId })
+    .select("id")
+    .single<{ id: string }>();
+  if (error || !data) throw new StudioError(error?.message ?? "Could not save the version");
+  await admin.from("interactives").update({ current_version_id: data.id }).eq("id", interactiveId);
+  revalidatePath("/studio", "layout");
+  return version;
+}
+
+export async function createInteractive(formData: FormData): Promise<void> {
+  const viewer = await requireStaff();
+  const kind = formData.get("kind") === "bundle" ? "bundle" : "code";
+  const title = String(formData.get("title") ?? "").trim().slice(0, 200) || (kind === "code" ? "New animation" : "New uploaded animation");
+  const slug = await uniqueSlug("interactives", slugify(title));
+  const admin = createAdminClient();
+  const { data, error } = await admin.from("interactives").insert({ slug, title, kind, owner_id: viewer.user.id }).select("id").single<{ id: string }>();
+  if (error || !data) throw new Error(error?.message ?? "Could not create the animation");
+  if (kind === "code") {
+    await insertInteractiveVersion(data.id, viewer.user.id, {
+      entry: "index.html",
+      files: STARTER_FILES,
+      packages: {},
+      tailwind: false,
+      storage_prefix: null,
+      manifest: null,
+      default_props: {},
+      default_aspect: null,
+    });
+  }
+  await audit({ actorId: viewer.user.id, action: "interactive.create", resourceType: "interactive", resourceId: data.id, after: { slug, kind } });
+  revalidatePath("/studio", "layout");
+  redirect(`/studio/interactives/${data.id}`);
+}
+
+export async function updateInteractiveMeta(interactiveId: string, input: { title: string; description: string }): Promise<ActionResult> {
+  return guard(async () => {
+    const viewer = await requireStaff();
+    await assertInteractiveEditor(viewer, interactiveId);
+    const parsed = z.object({ title: z.string().trim().min(1, "Title is required").max(200), description: z.string().trim().max(2000) }).parse(input);
+    await createAdminClient().from("interactives").update({ title: parsed.title, description: parsed.description || null }).eq("id", interactiveId);
+    revalidatePath("/studio", "layout");
+  });
+}
+
+const codeVersionInput = interactiveSettings.extend({
+  files: codeFilesSchema,
+  entry: filePathSchema,
+  packages: packagesSchema.default({}),
+  tailwind: z.boolean().default(false),
+});
+
+export async function saveInteractiveCode(interactiveId: string, input: z.input<typeof codeVersionInput>): Promise<ActionResult<{ version: number }>> {
+  return guard(async () => {
+    const viewer = await requireStaff();
+    const interactive = await assertInteractiveEditor(viewer, interactiveId);
+    if (interactive.kind !== "code") throw new StudioError("This animation is an uploaded bundle");
+    const v = codeVersionInput.parse(input);
+    if (!v.files.some((f) => f.path === v.entry)) throw new StudioError(`The entry page ${v.entry} is not one of the files`);
+    if (!HTML_PAGE.test(v.entry)) throw new StudioError("The entry page must be an .html file");
+    const version = await insertInteractiveVersion(interactiveId, viewer.user.id, { ...v, storage_prefix: null, manifest: null });
+    await audit({ actorId: viewer.user.id, action: "interactive.publish_version", resourceType: "interactive", resourceId: interactiveId, after: { version } });
+    return { version };
+  });
+}
+
+const bundleFileList = z
+  .array(z.object({ path: filePathSchema, size: z.number().int().min(0).max(BUNDLE_LIMITS.fileBytes, "files are limited to 25 MB each") }))
+  .min(1, "Choose a folder or files to upload")
+  .max(BUNDLE_LIMITS.files, `A bundle can hold at most ${BUNDLE_LIMITS.files} files`)
+  .superRefine((files, ctx) => {
+    const seen = new Set<string>();
+    for (const f of files) {
+      if (seen.has(f.path)) ctx.addIssue({ code: "custom", message: `${f.path} appears twice` });
+      seen.add(f.path);
+      if (!bundleContentType(f.path)) ctx.addIssue({ code: "custom", message: `${f.path}: this file type isn't supported in bundles` });
+    }
+    if (files.reduce((n, f) => n + f.size, 0) > BUNDLE_LIMITS.totalBytes) ctx.addIssue({ code: "custom", message: "A bundle is limited to 100 MB" });
+  });
+
+/** Step 1 of a bundle upload: presigned PUTs into a fresh, private S3 prefix. */
+export async function presignInteractiveBundle(
+  interactiveId: string,
+  files: { path: string; size: number }[],
+): Promise<ActionResult<{ uploadId: string; uploads: { path: string; url: string; contentType: string }[] }>> {
+  return guard(async () => {
+    const viewer = await requireStaff();
+    const interactive = await assertInteractiveEditor(viewer, interactiveId);
+    if (interactive.kind !== "bundle") throw new StudioError("This animation is written in Studio, not uploaded");
+    if (!serverEnv.s3Configured()) throw new StudioError("File storage is not configured. Set S3_BUCKET and S3_REGION.");
+    const list = bundleFileList.parse(files);
+    const uploadId = crypto.randomUUID();
+    const uploads = await Promise.all(
+      list.map(async (f) => {
+        const contentType = bundleContentType(f.path)!;
+        return { path: f.path, contentType, url: await presignUpload(`interactives/${interactiveId}/${uploadId}/${f.path}`, contentType, f.size) };
+      }),
+    );
+    return { uploadId, uploads };
+  });
+}
+
+const bundleVersionInput = interactiveSettings.extend({
+  entry: filePathSchema,
+  upload: z.object({ id: z.string().uuid(), files: bundleFileList }).optional(),
+});
+
+/** Step 2: record the uploaded files as a new version. Without `upload`, reuses the current files (a settings-only change). */
+export async function saveInteractiveBundle(interactiveId: string, input: z.input<typeof bundleVersionInput>): Promise<ActionResult<{ version: number }>> {
+  return guard(async () => {
+    const viewer = await requireStaff();
+    const interactive = await assertInteractiveEditor(viewer, interactiveId);
+    if (interactive.kind !== "bundle") throw new StudioError("This animation is written in Studio, not uploaded");
+    const v = bundleVersionInput.parse(input);
+    let storage_prefix: string;
+    let manifest: NonNullable<InteractiveVersion["manifest"]>;
+    if (v.upload) {
+      storage_prefix = `interactives/${interactiveId}/${v.upload.id}/`;
+      manifest = v.upload.files.map((f) => ({ path: f.path, size: f.size, content_type: bundleContentType(f.path)! }));
+    } else {
+      const { data: current } = interactive.current_version_id
+        ? await createAdminClient()
+            .from("interactive_versions")
+            .select("storage_prefix, manifest")
+            .eq("id", interactive.current_version_id)
+            .maybeSingle<Pick<InteractiveVersion, "storage_prefix" | "manifest">>()
+        : { data: null };
+      if (!current?.storage_prefix || !current.manifest) throw new StudioError("Upload the animation's files first");
+      storage_prefix = current.storage_prefix;
+      manifest = current.manifest;
+    }
+    if (!manifest.some((f) => f.path === v.entry)) throw new StudioError(`The entry page ${v.entry} is not in the upload`);
+    if (!HTML_PAGE.test(v.entry)) throw new StudioError("The entry page must be an .html file");
+    const version = await insertInteractiveVersion(interactiveId, viewer.user.id, {
+      entry: v.entry,
+      files: null,
+      packages: {},
+      tailwind: false,
+      storage_prefix,
+      manifest,
+      default_props: v.default_props,
+      default_aspect: v.default_aspect,
+    });
+    await audit({ actorId: viewer.user.id, action: "interactive.publish_version", resourceType: "interactive", resourceId: interactiveId, after: { version, files: manifest.length } });
+    return { version };
+  });
+}
+
+export async function setInteractiveVersion(interactiveId: string, versionId: string): Promise<ActionResult> {
+  return guard(async () => {
+    const viewer = await requireStaff();
+    await assertInteractiveEditor(viewer, interactiveId);
+    const admin = createAdminClient();
+    const { data: v } = await admin.from("interactive_versions").select("id, version").eq("id", versionId).eq("interactive_id", interactiveId).maybeSingle<{ id: string; version: number }>();
+    if (!v) throw new StudioError("Version not found");
+    await admin.from("interactives").update({ current_version_id: v.id }).eq("id", interactiveId);
+    await audit({ actorId: viewer.user.id, action: "interactive.rollback", resourceType: "interactive", resourceId: interactiveId, after: { version: v.version } });
+    revalidatePath("/studio", "layout");
+  });
+}
+
+/** Removes the animation, its versions and its uploaded files. Refused while an article still embeds it. */
+export async function deleteInteractive(interactiveId: string): Promise<ActionResult> {
+  return guard(async () => {
+    const viewer = await requireStaff();
+    const interactive = await assertInteractiveEditor(viewer, interactiveId);
+    const usedBy = await articlesUsingInteractive(interactiveId);
+    if (usedBy.length) {
+      throw new StudioError(`Still used in ${usedBy.length} article${usedBy.length === 1 ? "" : "s"}: ${usedBy.map((u) => u.title).join(", ")}. Remove those blocks first.`);
+    }
+    if (interactive.kind === "bundle" && serverEnv.s3Configured()) await deletePrefix(`interactives/${interactiveId}/`);
+    const { error } = await createAdminClient().from("interactives").delete().eq("id", interactiveId);
+    if (error) throw new StudioError(error.message);
+    await audit({ actorId: viewer.user.id, action: "interactive.delete", resourceType: "interactive", resourceId: interactiveId, before: interactive });
     revalidatePath("/studio", "layout");
   });
 }

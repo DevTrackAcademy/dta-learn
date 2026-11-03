@@ -5,6 +5,7 @@
  * Studio instead.
  */
 import type { Block } from "../src/lib/blocks/schema";
+import { githubFoundations } from "./github-foundations/course";
 
 export type SeedQuestion =
   | { type: "single" | "multiple"; prompt: string; code?: string; codeLanguage?: string; options: string[]; correct: number[]; explanation?: string }
@@ -13,7 +14,17 @@ export type SeedQuestion =
 export type SeedItem =
   | { kind: "article"; title: string; summary?: string; preview?: boolean; minutes?: number; blocks: Omit<Block, "id" | "v">[] }
   | { kind: "lab"; title: string; summary?: string; preview?: boolean; minutes?: number; lab: string; required?: boolean }
-  | { kind: "quiz"; title: string; summary?: string; passScore?: number; questions: SeedQuestion[] };
+  | {
+      kind: "quiz";
+      title: string;
+      summary?: string;
+      minutes?: number;
+      passScore?: number;
+      shuffle?: boolean;
+      maxAttempts?: number;
+      showAnswers?: boolean;
+      questions: SeedQuestion[];
+    };
 
 export interface SeedCourse {
   slug: string;
@@ -368,4 +379,5 @@ In web labs the editor shows every file of the project on the left. Edit any of 
       },
     ],
   },
+  githubFoundations,
 ];

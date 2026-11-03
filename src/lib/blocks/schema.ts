@@ -33,6 +33,20 @@ export const blockDataSchemas = {
     size: z.number().optional(),
     description: z.string().optional(),
   }),
+  // An animation from the Studio library (table `interactives`), rendered in a
+  // sandboxed iframe from /embed/interactives/<id>. See course-design.md §8.4.
+  interactive: z.object({
+    interactive_id: z.string().uuid("pick an animation"),
+    props: z.record(z.string(), z.unknown()).default({}),
+    width: z.enum(["prose", "wide", "full"]).default("prose"),
+    aspect: z
+      .string()
+      .regex(/^\d+(\.\d+)?\s*\/\s*\d+(\.\d+)?$/, 'must look like "16/9"')
+      .optional(),
+    height: z.number().int().min(80).max(2000).optional(),
+    title: z.string().optional(),
+    caption: z.string().optional(),
+  }),
 } as const;
 
 export type BlockType = keyof typeof blockDataSchemas;
@@ -51,6 +65,7 @@ export const BLOCK_LABELS: Record<BlockType, string> = {
   image: "Image",
   video: "Video",
   file: "Downloadable file",
+  interactive: "Interactive animation",
 };
 
 export function emptyBlock(type: BlockType): Block {
@@ -68,6 +83,8 @@ export function emptyBlock(type: BlockType): Block {
       return { id, type, v: 1, data: { provider: "youtube", url: "" } };
     case "file":
       return { id, type, v: 1, data: { key: "", name: "" } };
+    case "interactive":
+      return { id, type, v: 1, data: { interactive_id: "", props: {}, width: "prose" } };
   }
 }
 

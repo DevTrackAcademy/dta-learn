@@ -264,8 +264,9 @@ const HARNESS = `
  * - <script src="x.js"> → inline <script> (defer/async scripts move to the end of <body>, in order)
  * - local images/assets in src, href and CSS url() → data: URLs
  * - the harness goes first in <head>, on one line, so line numbers stay put
+ * - `head` (optional, must be one line) goes right after the harness, e.g. an import map
  */
-export function buildPreviewDocument(files: WebFile[], pagePath: string, opts: { token: string; checks?: WebCheck[] | null }): PreviewDocument {
+export function buildPreviewDocument(files: WebFile[], pagePath: string, opts: { token: string; checks?: WebCheck[] | null; head?: string }): PreviewDocument {
   const byPath = new Map(files.map((f) => [f.path, f]));
   const page = byPath.get(pagePath);
   const src = page ? page.content : `<!doctype html><html><body><p style="font:14px system-ui;padding:1rem">No file named <b>${pagePath.replace(/[<>&]/g, "")}</b>.</p></body></html>`;
@@ -353,7 +354,7 @@ export function buildPreviewDocument(files: WebFile[], pagePath: string, opts: {
   const anchor = /<head\b[^>]*>/i.exec(src) ?? /<html\b[^>]*>/i.exec(src) ?? /<!doctype[^>]*>/i.exec(src);
   const at = anchor ? anchor.index + anchor[0].length : 0;
   copy(0, at);
-  emit("<script>__HARNESS__</script>");
+  emit(`<script>__HARNESS__</script>${(opts.head ?? "").replace(/\r?\n/g, " ")}`);
   copy(at, src.length);
   if (deferred.length) flushDeferred(src.length);
 

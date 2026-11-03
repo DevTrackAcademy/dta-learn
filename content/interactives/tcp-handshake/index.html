@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Tailwind is on for this animation (Settings → Tailwind CSS), so utility classes and @theme work. -->
+    <style type="text/tailwindcss">
+      @theme {
+        --color-ink: #1b1f3b;
+        --color-paper: #fff8f0;
+        --color-yellow: #ffc93c;
+        --color-sky: #4ea8ff;
+        --color-mint: #6ee7b7;
+        --color-orange: #ff6b35;
+      }
+    </style>
+    <link rel="stylesheet" href="handshake.css" />
+  </head>
+  <body class="bg-white font-sans text-ink">
+    <main class="flex flex-col gap-4 p-5">
+      <div class="grid grid-cols-[auto_1fr_auto] items-center gap-3">
+        <div id="client" class="host w-28 rounded-xl border-4 border-ink bg-paper p-3 text-center transition-all duration-500 sm:w-36">
+          <p class="font-bold">Client</p>
+          <p class="state mt-1 font-mono text-[10px] font-bold break-all sm:text-xs"></p>
+        </div>
+        <div class="relative h-16 overflow-hidden">
+          <div class="absolute inset-x-0 top-1/2 border-t-[3px] border-dashed border-ink/30"></div>
+          <div id="packet" hidden class="absolute top-1/2 rounded-lg border-[3px] border-ink px-2 py-1 font-mono text-xs font-bold whitespace-nowrap"></div>
+        </div>
+        <div id="server" class="host w-28 rounded-xl border-4 border-ink bg-paper p-3 text-center transition-all duration-500 sm:w-36">
+          <p class="font-bold">Server</p>
+          <p class="state mt-1 font-mono text-[10px] font-bold break-all sm:text-xs"></p>
+        </div>
+      </div>
+
+      <p class="min-h-12 text-sm" aria-live="polite"><span id="count" class="mr-2 font-mono text-xs font-bold text-ink/50"></span><span id="explain"></span></p>
+
+      <div class="flex flex-wrap gap-2">
+        <button id="next" class="btn bg-orange text-white">Next packet →</button>
+        <button id="play" class="btn bg-white">Play</button>
+        <button id="reset" class="btn border-transparent bg-transparent">Reset</button>
+      </div>
+    </main>
+    <script src="script.js"></script>
+  </body>
+</html>

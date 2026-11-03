@@ -82,7 +82,8 @@ export default async function LearnPage({ params }: Props) {
   return (
     <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
       <LearnSidebar courseSlug={course.slug} courseTitle={course.title} currentItemId={item.id} sections={sections} percent={progress?.percent ?? null} />
-      <div className="flex min-w-0 flex-1 flex-col">{content}</div>
+      {/* @container: wide/full interactive blocks size against this column, not the viewport */}
+      <div className="@container flex min-w-0 flex-1 flex-col">{content}</div>
     </div>
   );
 

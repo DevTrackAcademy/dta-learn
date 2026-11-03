@@ -1,18 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { ArrowDown, ArrowUp, Eye, FileDown, Loader2, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { Alert, Field, Input, Select, Textarea } from "@/components/ui";
 import { Markdown } from "@/components/markdown";
 import { BLOCK_LABELS, BLOCK_TYPES, emptyBlock, type Block, type BlockType } from "@/lib/blocks/schema";
 import { videoEmbedUrl } from "@/components/blocks/block-renderer";
+import { InteractiveBlock } from "@/components/interactives/interactive-block";
 import { UploadButton } from "./upload-button";
 import { useAction } from "./use-action";
 import { saveArticle } from "@/app/(app)/studio/actions";
 
+/** Animations from the Studio library, for the Interactive animation block's picker. */
+export type LibraryInteractive = { id: string; title: string; slug: string; description: string | null; default_aspect: string | null; published: boolean };
+const Library = createContext<LibraryInteractive[]>([]);
+
 type Patch<T extends BlockType> = Partial<Extract<Block, { type: T }>["data"]>;
 
-export function ArticleEditor({ itemId, initial }: { itemId: string; initial: Block[] }) {
+export function ArticleEditor({ itemId, initial, interactives = [] }: { itemId: string; initial: Block[]; interactives?: LibraryInteractive[] }) {
   const { run, pending, error } = useAction();
   const [blocks, setBlocks] = useState<Block[]>(initial);
   const [dirty, setDirty] = useState(false);
@@ -56,6 +61,7 @@ export function ArticleEditor({ itemId, initial }: { itemId: string; initial: Bl
     });
 
   return (
+    <Library.Provider value={interactives}>
     <div className="space-y-5">
       <div className="sticky top-[72px] z-20 flex flex-wrap items-center gap-3 rounded-2xl border-4 border-ink bg-white px-4 py-2.5 shadow-brut-sm">
         <span className="font-display font-bold">Article · {blocks.length} blocks</span>
@@ -73,7 +79,7 @@ export function ArticleEditor({ itemId, initial }: { itemId: string; initial: Bl
       {error && <Alert tone="danger">{error}</Alert>}
 
       {preview ? (
-        <div className="card-brut space-y-7 p-8">
+        <div className="card-brut @container space-y-7 p-8">
           {blocks.map((b) => (
             <PreviewBlock key={b.id} block={b} />
           ))}
@@ -106,6 +112,7 @@ export function ArticleEditor({ itemId, initial }: { itemId: string; initial: Bl
         </>
       )}
     </div>
+    </Library.Provider>
   );
 }
 
@@ -219,7 +226,105 @@ function BlockFields({ block, onChange }: { block: Block; onChange: (patch: Reco
           </div>
         </>
       );
+    case "interactive":
+      return <InteractiveFields block={block} onChange={onChange} />;
   }
+}
+
+function InteractiveFields({ block, onChange }: { block: Extract<Block, { type: "interactive" }>; onChange: (patch: Record<string, unknown>) => void }) {
+  const library = useContext(Library);
+  const d = block.data;
+  const picked = library.find((i) => i.id === d.interactive_id);
+  return (
+    <>
+      <Field
+        label="Animation"
+        htmlFor={`${block.id}-ia`}
+        hint={
+          picked ? (
+            <>
+              {picked.description ?? "From the Studio library."}{" "}
+              <a href={`/studio/interactives/${picked.id}`} target="_blank" rel="noreferrer" className="font-semibold underline">Edit animation</a>
+            </>
+          ) : d.interactive_id ? (
+            "This animation no longer exists. Pick another one or remove the block."
+          ) : (
+            <>
+              Build animations in <a href="/studio/interactives" target="_blank" rel="noreferrer" className="font-semibold underline">Studio → Animations</a>, then pick one here.
+            </>
+          )
+        }
+      >
+        <Select
+          id={`${block.id}-ia`}
+          value={d.interactive_id}
+          onChange={(e) => {
+            const next = library.find((i) => i.id === e.target.value);
+            onChange({ interactive_id: e.target.value, ...(next?.default_aspect && !d.aspect && !d.height ? { aspect: next.default_aspect } : {}) });
+          }}
+        >
+          <option value="">Choose…</option>
+          {library.map((i) => (
+            <option key={i.id} value={i.id} disabled={!i.published}>
+              {i.title} ({i.slug}){i.published ? "" : " · not published"}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <div className="grid gap-3 md:grid-cols-3">
+        <Field label="Width" htmlFor={`${block.id}-w`}>
+          <Select id={`${block.id}-w`} value={d.width} onChange={(e) => onChange({ width: e.target.value })}>
+            <option value="prose">Text column</option>
+            <option value="wide">Wide</option>
+            <option value="full">Full width</option>
+          </Select>
+        </Field>
+        <Field label="Aspect ratio (optional)" htmlFor={`${block.id}-ar`} hint='e.g. 16/9. Empty = fit content.'>
+          <Input id={`${block.id}-ar`} value={d.aspect ?? ""} onChange={(e) => onChange({ aspect: e.target.value.trim() || undefined })} placeholder="16/9" className="font-mono" />
+        </Field>
+        <Field label="Height in px (optional)" htmlFor={`${block.id}-h`}>
+          <Input id={`${block.id}-h`} type="number" min={80} max={2000} value={d.height ?? ""} onChange={(e) => onChange({ height: e.target.value ? Number(e.target.value) : undefined })} />
+        </Field>
+      </div>
+      <div className="grid gap-3 md:grid-cols-2">
+        <Field label="Title (optional)" htmlFor={`${block.id}-it`}>
+          <Input id={`${block.id}-it`} value={d.title ?? ""} onChange={(e) => onChange({ title: e.target.value || undefined })} />
+        </Field>
+        <Field label="Caption (optional)" htmlFor={`${block.id}-ic`}>
+          <Input id={`${block.id}-ic`} value={d.caption ?? ""} onChange={(e) => onChange({ caption: e.target.value || undefined })} />
+        </Field>
+      </div>
+      <PropsField key={d.interactive_id} id={`${block.id}-props`} value={d.props} onChange={(props) => onChange({ props })} />
+    </>
+  );
+}
+
+/** Free-form JSON props: kept as text while typing, written back only when it parses to an object. */
+function PropsField({ id, value, onChange }: { id: string; value: Record<string, unknown>; onChange: (v: Record<string, unknown>) => void }) {
+  const [text, setText] = useState(() => JSON.stringify(value, null, 2));
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <Field label="Props (JSON)" htmlFor={id} hint={error ?? "Merged over the animation's default props; read inside it as DTA.props."}>
+      <Textarea
+        id={id}
+        rows={Math.min(14, Math.max(3, text.split("\n").length + 1))}
+        value={text}
+        spellCheck={false}
+        className="font-mono text-[13px]"
+        onChange={(e) => {
+          setText(e.target.value);
+          try {
+            const parsed = JSON.parse(e.target.value || "{}");
+            if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Props must be a JSON object { … }.");
+            setError(null);
+            onChange(parsed);
+          } catch (err) {
+            setError(err instanceof SyntaxError ? "Invalid JSON: not saved yet." : (err as Error).message);
+          }
+        }}
+      />
+    </Field>
+  );
 }
 
 function PreviewBlock({ block }: { block: Block }) {
@@ -242,5 +347,7 @@ function PreviewBlock({ block }: { block: Block }) {
       return <p className="rounded-xl border-[3px] border-ink bg-ink p-6 text-center font-mono text-sm text-paper">▶ {block.data.title || block.data.url || "Video"}</p>;
     case "file":
       return <p className="rounded-xl border-[3px] border-ink p-4 font-semibold">⬇ {block.data.name || "File"}</p>;
+    case "interactive":
+      return block.data.interactive_id ? <InteractiveBlock {...block.data} /> : null;
   }
 }

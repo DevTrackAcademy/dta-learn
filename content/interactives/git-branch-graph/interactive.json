@@ -1,0 +1,6 @@
+{
+  "title": "Git branch graph",
+  "description": "Commit, branch, switch and merge on a live commit graph; shows fast-forward vs merge commit. Props: start (\"linear\" | \"branched\").",
+  "packages": { "motion": "13.4.6" },
+  "default_props": { "start": "linear" }
+}

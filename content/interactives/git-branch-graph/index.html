@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <div class="canvas"><svg id="graph" role="img" aria-label="Git commit graph"></svg></div>
+      <p id="message" aria-live="polite"></p>
+      <div class="controls">
+        <button id="commit" class="primary">git commit</button>
+        <button id="branch">git switch -c</button>
+        <button id="merge">merge into main</button>
+        <button id="reset" class="ghost">Reset</button>
+        <span class="hint">Click a branch label to switch to it.</span>
+      </div>
+    </main>
+    <!-- "motion" resolves through the import map built from this animation's Packages list. -->
+    <script type="module" src="graph.js"></script>
+  </body>
+</html>

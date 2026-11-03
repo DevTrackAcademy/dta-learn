@@ -51,7 +51,7 @@ function warn(msg: string) {
 
 function bash(script: string, home: string): number {
   try {
-    execFileSync("bash", ["-c", script], { env: { ...process.env, HOME: home, LANG: "C.UTF-8" }, cwd: home, stdio: "pipe", timeout: 20_000 });
+    execFileSync("bash", ["-c", script], { env: { ...process.env, HOME: home, LANG: "C.UTF-8", GIT_CONFIG_NOSYSTEM: "1" }, cwd: home, stdio: "pipe", timeout: 20_000 });
     return 0;
   } catch (e) {
     return (e as { status?: number }).status ?? 1;
@@ -68,6 +68,10 @@ function runTerminalLab(slug: string, spec: TerminalLabSpec) {
         bash(`${mkdirForFile(a.path)}\ncat > ${JSON.stringify(absolutePath(a.path, home))} <<'__LABCI__'\n${a.content}\n__LABCI__`, home);
       }
     }
+    // The sandbox's shell rc gives Git an identity once init has run (see
+    // buildShellRc). init.defaultBranch is left out: the sandbox's older Git
+    // ignores it, so new repos there start on master.
+    bash(`if [ ! -f "$HOME/.gitconfig" ]; then printf '[user]\n\tname = Learner\n\temail = learner@sandbox.local\n[advice]\n\tdetachedHead = false\n' > "$HOME/.gitconfig"; fi`, home);
     for (const step of spec.steps) {
       const checks = step.checks.filter((c) => c.type !== "challenge.answer") as TerminalCheck[];
       if (!checks.length) continue;

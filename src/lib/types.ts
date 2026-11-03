@@ -147,6 +147,35 @@ export interface LabVersion {
   created_at: string;
 }
 
+export type InteractiveKind = "code" | "bundle";
+
+export interface Interactive {
+  id: string;
+  slug: string;
+  title: string;
+  description: string | null;
+  kind: InteractiveKind;
+  current_version_id: string | null;
+  owner_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface InteractiveVersion {
+  id: string;
+  interactive_id: string;
+  version: number;
+  entry: string;
+  files: { path: string; content: string }[] | null;
+  packages: Record<string, string>;
+  tailwind: boolean;
+  storage_prefix: string | null;
+  manifest: { path: string; size: number; content_type: string }[] | null;
+  default_props: Record<string, unknown>;
+  default_aspect: string | null;
+  created_at: string;
+}
+
 export interface LabAttempt {
   id: string;
   user_id: string;

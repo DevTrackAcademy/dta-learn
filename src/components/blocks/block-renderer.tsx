@@ -1,5 +1,6 @@
 import { AlertTriangle, Download, FileText, Info, Lightbulb, OctagonAlert } from "lucide-react";
 import { Markdown } from "@/components/markdown";
+import { InteractiveBlock } from "@/components/interactives/interactive-block";
 import type { Block } from "@/lib/blocks/schema";
 import { cn } from "@/lib/utils";
 
@@ -117,6 +118,9 @@ export function BlockView({ block, itemId }: { block: Block; itemId: string }) {
           </span>
         </a>
       );
+
+    case "interactive":
+      return <InteractiveBlock {...block.data} />;
   }
 }
 

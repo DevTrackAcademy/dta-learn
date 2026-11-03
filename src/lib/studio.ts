@@ -1,7 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { Viewer } from "@/lib/auth";
-import type { Course, Lab } from "@/lib/types";
+import type { Course, Interactive, Lab } from "@/lib/types";
 
 export class StudioError extends Error {}
 
@@ -20,6 +20,26 @@ export async function assertLabEditor(viewer: Viewer, labId: string): Promise<La
   return lab;
 }
 
+export async function assertInteractiveEditor(viewer: Viewer, interactiveId: string): Promise<Interactive> {
+  const { data } = await createAdminClient().from("interactives").select("*").eq("id", interactiveId).maybeSingle<Interactive>();
+  if (!data) throw new StudioError("Animation not found");
+  if (viewer.profile.role !== "admin" && data.owner_id !== viewer.user.id) throw new StudioError("You can only edit animations you own");
+  return data;
+}
+
+/** Articles whose blocks embed this animation. */
+export async function articlesUsingInteractive(interactiveId: string): Promise<{ itemId: string; title: string; courseId: string }[]> {
+  const admin = createAdminClient();
+  const { data: articles } = await admin
+    .from("articles")
+    .select("item_id")
+    .filter("blocks", "cs", JSON.stringify([{ type: "interactive", data: { interactive_id: interactiveId } }]));
+  const ids = ((articles ?? []) as { item_id: string }[]).map((a) => a.item_id);
+  if (!ids.length) return [];
+  const { data: items } = await admin.from("items").select("id, title, course_id").in("id", ids);
+  return ((items ?? []) as { id: string; title: string; course_id: string }[]).map((i) => ({ itemId: i.id, title: i.title, courseId: i.course_id }));
+}
+
 export async function courseIdForSection(sectionId: string): Promise<string> {
   const { data } = await createAdminClient().from("sections").select("course_id").eq("id", sectionId).maybeSingle<{ course_id: string }>();
   if (!data) throw new StudioError("Section not found");
@@ -33,7 +53,7 @@ export async function courseIdForItem(itemId: string): Promise<string> {
 }
 
 /** Find a free slug by appending -2, -3, … */
-export async function uniqueSlug(table: "courses" | "labs", base: string): Promise<string> {
+export async function uniqueSlug(table: "courses" | "labs" | "interactives", base: string): Promise<string> {
   const admin = createAdminClient();
   const root = base || "untitled";
   for (let i = 1; i < 50; i++) {
