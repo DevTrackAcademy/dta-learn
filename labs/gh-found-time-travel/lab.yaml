@@ -1,0 +1,181 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: gh-found-time-travel
+  title: "Undo Changes"
+  description: >-
+    Inspect a repository's history, discard uncommitted changes, fix a commit
+    message, revert a commit without rewriting history, and ignore secret and
+    log files with .gitignore.
+  tags: [git, github-foundations, undo]
+  difficulty: beginner
+  estimatedMinutes: 20
+runtime:
+  type: terminal
+  image: webvm-debian
+  limits: { idleTimeoutMinutes: 30 }
+shell:
+  rc: "export EDITOR=nano"
+init:
+  - run: |
+      rm -rf ~/undo-practice
+      mkdir -p ~/undo-practice && cd ~/undo-practice
+      git init -q
+      export GIT_AUTHOR_NAME="Example Developer" GIT_AUTHOR_EMAIL="dev@example.com"
+      export GIT_COMMITTER_NAME="Example Developer" GIT_COMMITTER_EMAIL="dev@example.com"
+      printf 'App started\n' > app.txt
+      printf 'Meeting notes\n- Review the release plan\n- Update the docs\n' > notes.txt
+      printf 'port=3000\n' > config.txt
+      git add . && git commit -qm "Create project"
+      git branch -m main
+      printf 'DEBUG MODE: ON\n' >> app.txt
+      git add app.txt && git commit -qm "Add debug logging"
+      printf 'port=8080\n' > config.txt
+      git add config.txt && git commit -qm "Updaet config"
+      printf 'These notes were overwritten by mistake.\n' > notes.txt
+      printf 'DB_PASSWORD=example123\n' > secrets.env
+      printf 'log line 1\nlog line 2\n' > debug.log
+ui:
+  cwd: /home/user/undo-practice
+  cheatsheet:
+    - title: Inspect
+      items:
+        - { cmd: git status, desc: "What changed, what's staged, what's untracked" }
+        - { cmd: git diff, desc: "Line-by-line changes not yet staged" }
+        - { cmd: git log --oneline, desc: "History, one commit per line" }
+        - { cmd: "git show <hash>", desc: "What one commit changed" }
+    - title: Undo
+      items:
+        - { cmd: "git checkout -- <file>", desc: "Discard uncommitted edits to a file (newer Git: git restore)" }
+        - { cmd: 'git commit --amend -m "New msg"', desc: "Rewrite the last commit's message" }
+        - { cmd: "git revert --no-edit <hash>", desc: "New commit that undoes an earlier one" }
+        - { cmd: "git reset --soft HEAD~1", desc: "Undo the last commit, keep changes staged (local only)" }
+    - title: Ignore
+      items:
+        - { cmd: "echo '*.log' >> .gitignore", desc: "Tell Git to ignore .log files" }
+steps:
+  - id: explore
+    title: Inspect the repository
+    instructions: |
+      Look at the current state of the repository:
+
+      - `git status`: one file is modified and two are untracked.
+      - `git diff`: shows the uncommitted change to notes.txt.
+      - `git log --oneline`: three commits. One message has a typo, and one
+        commit added a debug line you'll need to undo.
+
+      This step isn't graded.
+    cmds: [git status, git diff, git log --oneline]
+
+  - id: discard
+    title: Discard the uncommitted change
+    instructions: |
+      **notes.txt** was overwritten by mistake, and the change was never
+      committed. Restore notes.txt to exactly how it was in the last commit.
+
+      This sandbox uses an older Git, so use `git checkout -- notes.txt`.
+      On newer Git, `git restore notes.txt` does the same thing.
+    checks:
+      - type: command.exit_code
+        title: "notes.txt matches the last commit"
+        run: git -C ~/undo-practice diff --quiet HEAD -- notes.txt
+        code: 0
+        fail: "notes.txt still differs from the last commit. Check with `git diff notes.txt`."
+    hints:
+      - "You want to discard working-directory changes, not make a commit."
+      - "`git checkout -- notes.txt`"
+    solution: cd ~/undo-practice && git checkout -- notes.txt
+
+  - id: amend
+    title: Fix the commit message
+    instructions: |
+      The latest commit message is **"Updaet config"**, which has a typo.
+
+      Because it's the **most recent** commit and hasn't been shared, you can
+      rewrite it. Change the message to exactly **Update config**.
+    checks:
+      - type: script.custom
+        title: "History says \"Update config\", not \"Updaet config\""
+        script: |
+          cd ~/undo-practice || exit 1
+          git log --format=%s | grep -qx 'Update config' || exit 1
+          ! git log --format=%s | grep -q 'Updaet'
+        fail: "The typo is still in `git log --oneline`. Amend the last commit's message."
+    hints:
+      - "`--amend` replaces the last commit."
+      - "`git commit --amend -m \"Update config\"`"
+    solution: cd ~/undo-practice && git commit --amend -m "Update config"
+
+  - id: revert
+    title: Revert a commit without rewriting history
+    instructions: |
+      The **"Add debug logging"** commit added a `DEBUG MODE: ON` line to
+      `app.txt`. Assume this commit has already been pushed and your
+      teammates have it, so **don't** use `reset`. Use `git revert`, which
+      creates a *new* commit that undoes the earlier one. The original commit
+      stays in the history.
+
+      Find the commit hash with `git log --oneline`.
+    checks:
+      - type: script.custom
+        title: "No DEBUG line left in app.txt"
+        script: "! grep -q DEBUG ~/undo-practice/app.txt"
+        fail: "app.txt still contains the DEBUG line."
+      - type: git.commit_message_matches
+        title: "Latest commit is a revert of \"Add debug logging\""
+        repo: ~/undo-practice
+        pattern: '^Revert "Add debug logging"'
+        fail: "Your latest commit isn't a revert. Use `git revert --no-edit <hash>`."
+      - type: command.output_matches
+        title: "The original \"Add debug logging\" commit is still in history"
+        run: git -C ~/undo-practice log --format=%s
+        pattern: "^Add debug logging$"
+        fail: "The \"Add debug logging\" commit is no longer in history. Use revert, not reset."
+    hints:
+      - "`git log --oneline` shows the short hash next to \"Add debug logging\"."
+      - "`--no-edit` skips the editor and keeps the default message."
+      - "`git revert --no-edit <hash-of-Add-debug-logging>`"
+    solution: |
+      cd ~/undo-practice
+      git revert --no-edit "$(git log --format=%h --grep='^Add debug logging$' -n 1)"
+
+  - id: ignore
+    title: Ignore secret and log files
+    instructions: |
+      `secrets.env` contains a password and `debug.log` is a generated log
+      file. Neither should ever be committed.
+
+      1. Create **.gitignore** that ignores all `.env` files and all `.log` files.
+      2. Commit the `.gitignore` file.
+
+      When you're done, `git status` should be clean. The ignored files still
+      exist on disk, but Git no longer lists them.
+    checks:
+      - type: file.contains
+        title: ".gitignore ignores .env files"
+        path: ~/undo-practice/.gitignore
+        pattern: '(^|/)\*\.env$|^secrets\.env$'
+        fail: ".gitignore doesn't ignore secrets.env. Add a `*.env` line."
+      - type: file.contains
+        title: ".gitignore ignores .log files"
+        path: ~/undo-practice/.gitignore
+        pattern: '(^|/)\*\.log$|^debug\.log$'
+        fail: ".gitignore doesn't ignore debug.log. Add a `*.log` line."
+      - type: command.exit_code
+        title: ".gitignore is committed"
+        run: git -C ~/undo-practice ls-files --error-unmatch .gitignore
+        code: 0
+        fail: ".gitignore isn't tracked yet. `git add .gitignore`, then commit."
+      - type: git.clean_worktree
+        title: "git status is clean"
+        repo: ~/undo-practice
+        fail: "`git status` still shows changes. Did you commit .gitignore?"
+    hints:
+      - "One pattern per line. `*` matches anything."
+      - "`printf '*.env\\n*.log\\n' > .gitignore`"
+      - "`git add .gitignore && git commit -m \"Ignore secrets and logs\"`"
+    solution: |
+      cd ~/undo-practice
+      printf '*.env\n*.log\n' > .gitignore
+      git add .gitignore
+      git commit -m "Ignore secrets and logs"

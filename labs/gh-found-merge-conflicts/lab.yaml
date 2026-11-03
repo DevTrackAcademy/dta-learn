@@ -1,0 +1,143 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: gh-found-merge-conflicts
+  title: "Resolve a Merge Conflict"
+  description: >-
+    Two branches changed the same line of a settings file. Start the merge,
+    read the conflict markers, resolve the conflict, and finish the merge.
+  tags: [git, github-foundations, merge-conflicts]
+  difficulty: beginner
+  estimatedMinutes: 15
+runtime:
+  type: terminal
+  image: webvm-debian
+  limits: { idleTimeoutMinutes: 30 }
+shell:
+  rc: "export EDITOR=nano"
+init:
+  - run: |
+      rm -rf ~/settings-app
+      mkdir -p ~/settings-app && cd ~/settings-app
+      git init -q
+      export GIT_AUTHOR_NAME="Example Developer" GIT_AUTHOR_EMAIL="dev@example.com"
+      export GIT_COMMITTER_NAME="Example Developer" GIT_COMMITTER_EMAIL="dev@example.com"
+      printf 'Font size: 14\nLanguage: English\nTheme: default\n' > settings.txt
+      git add . && git commit -qm "Add settings file"
+      git branch -m main
+      git checkout -q -b dark-theme
+      sed -i 's/^Theme: default$/Theme: dark/' settings.txt
+      git commit -qam "Use dark theme"
+      git checkout -q main
+      git checkout -q -b larger-font
+      sed -i 's/^Font size: 14$/Font size: 16/' settings.txt
+      git commit -qam "Increase font size"
+      git checkout -q main
+      sed -i 's/^Theme: default$/Theme: light/' settings.txt
+      git commit -qam "Use light theme"
+ui:
+  cwd: /home/user/settings-app
+  cheatsheet:
+    - title: Conflicts
+      items:
+        - { cmd: "git merge <branch>", desc: "Start a merge" }
+        - { cmd: git status, desc: "Lists 'both modified' files during a conflict" }
+        - { cmd: git diff, desc: "Shows the conflicting sections" }
+        - { cmd: "git add <file>", desc: "Mark a file as resolved" }
+        - { cmd: "git commit --no-edit", desc: "Finish the merge with the default message" }
+        - { cmd: git merge --abort, desc: "Cancel the merge and go back to the previous state" }
+steps:
+  - id: explore
+    title: Look at the branches
+    instructions: |
+      There are three branches. Look at the graph, then compare main with
+      dark-theme. Both changed the **same line** of settings.txt (the Theme
+      line), so merging them will cause a conflict.
+    cmds:
+      - git log --oneline --graph --all
+      - git diff main dark-theme
+
+  - id: start
+    title: Start the merge
+    instructions: |
+      On **main**, merge **dark-theme**. Git will stop and report
+      `CONFLICT (content): Merge conflict in settings.txt`.
+
+      Nothing is broken. Git needs you to decide which version to keep.
+      Run `cat settings.txt` to see the **conflict markers**.
+    checks:
+      - type: git.current_branch
+        title: "You're on main"
+        repo: ~/settings-app
+        branch: main
+        fail: "Switch to main first."
+      - type: file.exists
+        title: "A merge is in progress"
+        path: ~/settings-app/.git/MERGE_HEAD
+        fail: "No merge in progress. Run `git merge dark-theme`."
+    hints:
+      - "`git merge dark-theme`"
+    solution: cd ~/settings-app && git checkout main && (git merge dark-theme || true)
+
+  - id: resolve
+    title: Resolve the conflict
+    instructions: |
+      Open settings.txt (`nano settings.txt`). The text between `<<<<<<<` and
+      `=======` is **your** version (main). The text between `=======` and
+      `>>>>>>>` is **their** version (dark-theme).
+
+      Delete all three marker lines and make the Theme line read exactly:
+
+      ```text
+      Theme: system
+      ```
+
+      Then run `git add settings.txt` and `git commit --no-edit` to finish
+      the merge.
+    checks:
+      - type: file.contains
+        title: "settings.txt has the resolved Theme line"
+        path: ~/settings-app/settings.txt
+        pattern: "^Theme: system$"
+        fail: "settings.txt doesn't contain the exact line `Theme: system`."
+      - type: git.no_conflict_markers
+        title: "No conflict markers left"
+        repo: ~/settings-app
+        fail: "There are still <<<<<<< / ======= / >>>>>>> lines in a file."
+      - type: git.merged
+        title: "dark-theme is merged into main"
+        repo: ~/settings-app
+        branch: dark-theme
+        into: main
+        fail: "The merge isn't finished. `git add settings.txt` then `git commit --no-edit`."
+      - type: command.exit_code
+        title: "main's latest commit is a merge commit"
+        run: git -C ~/settings-app rev-parse -q --verify 'main^2'
+        code: 0
+        fail: "The last commit on main isn't a merge commit (it should have two parents)."
+      - type: git.clean_worktree
+        title: "Working tree is clean"
+        repo: ~/settings-app
+        fail: "`git status` still shows changes."
+    hints:
+      - "The markers are lines like `<<<<<<< HEAD`, `=======` and `>>>>>>> dark-theme`. Remove all three."
+      - "In nano: edit the file, then press Ctrl+O, Enter, Ctrl+X to save and exit."
+      - "`git add settings.txt && git commit --no-edit`"
+    solution: |
+      cd ~/settings-app
+      printf 'Font size: 14\nLanguage: English\nTheme: system\n' > settings.txt
+      git add settings.txt
+      git commit --no-edit
+
+  - id: automatic
+    title: "Bonus: a merge without conflicts"
+    instructions: |
+      Now merge **larger-font**. It changed only the Font size line, which
+      no other branch changed, so Git merges it automatically. Conflicts only
+      happen when both sides change the **same lines**.
+
+      Run `git merge --no-edit larger-font`, then look at the graph.
+      This step isn't graded.
+    cmds:
+      - git merge --no-edit larger-font
+      - git log --oneline --graph --all

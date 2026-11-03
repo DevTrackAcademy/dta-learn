@@ -1,0 +1,325 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: gh-found-repo-hygiene
+  title: "Set Up Repository Files"
+  description: >-
+    Add the files GitHub recognises to a repository that only contains code:
+    a README using GitHub Flavored Markdown, a LICENSE, community health
+    files, issue and PR templates, CODEOWNERS, and a GitHub Actions workflow.
+  tags: [git, github, github-foundations, repositories]
+  difficulty: beginner
+  estimatedMinutes: 25
+runtime:
+  type: terminal
+  image: webvm-debian
+  limits: { idleTimeoutMinutes: 45 }
+shell:
+  rc: "export EDITOR=nano"
+init:
+  - run: |
+      rm -rf ~/my-repo ~/templates
+      mkdir -p ~/my-repo && cd ~/my-repo
+      git init -q
+      export GIT_AUTHOR_NAME="Example Developer" GIT_AUTHOR_EMAIL="dev@example.com"
+      export GIT_COMMITTER_NAME="Example Developer" GIT_COMMITTER_EMAIL="dev@example.com"
+      printf 'console.log("Hello, world!");\n' > index.js
+      git add . && git commit -qm "Initial commit"
+      git branch -m main
+      mkdir -p ~/templates
+  - file: ~/templates/MIT.txt
+    content: |
+      MIT License
+
+      Copyright (c) [year] [fullname]
+
+      Permission is hereby granted, free of charge, to any person obtaining a copy
+      of this software and associated documentation files (the "Software"), to deal
+      in the Software without restriction, including without limitation the rights
+      to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+      copies of the Software, and to permit persons to whom the Software is
+      furnished to do so, subject to the following conditions:
+
+      The above copyright notice and this permission notice shall be included in all
+      copies or substantial portions of the Software.
+
+      THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+      IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+      FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+      AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+      LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+      OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+      SOFTWARE.
+    mode: "644"
+  - file: ~/templates/ci.yml.draft
+    content: |
+      name: CI
+
+      on: TODO   # which events? (hint: two of them, in a list)
+
+      jobs:
+        test:
+          runs-on: TODO   # pick a GitHub-hosted Linux runner
+          steps:
+            - uses: actions/checkout@v4
+            - name: Run the app
+              run: node index.js
+    mode: "644"
+ui:
+  cwd: /home/user/my-repo
+  cheatsheet:
+    - title: Files GitHub recognises
+      items:
+        - { cmd: README.md, desc: "Front page of the repo" }
+        - { cmd: LICENSE, desc: "What others may legally do with your code" }
+        - { cmd: CONTRIBUTING.md, desc: "How to contribute (linked when people open issues/PRs)" }
+        - { cmd: SECURITY.md, desc: "How to report vulnerabilities privately" }
+        - { cmd: .github/CODEOWNERS, desc: "Who reviews changes to which paths" }
+        - { cmd: .github/ISSUE_TEMPLATE/, desc: "Issue templates" }
+        - { cmd: .github/pull_request_template.md, desc: "PR description template" }
+        - { cmd: .github/workflows/*.yml, desc: "GitHub Actions workflows" }
+    - title: Useful commands
+      items:
+        - { cmd: "mkdir -p .github/ISSUE_TEMPLATE", desc: "Create nested folders in one command" }
+        - { cmd: "cp ~/templates/MIT.txt LICENSE", desc: "Copy a template" }
+        - { cmd: "nano <file>", desc: "Edit a file (Ctrl+O save, Ctrl+X exit)" }
+        - { cmd: "git add -A && git commit -m \"...\"", desc: "Commit everything" }
+steps:
+  - id: explore
+    title: Look at the repository
+    instructions: |
+      The repository has one code file and nothing else: no README, no
+      license and no templates. In this lab you'll add the standard files.
+
+      Also look at `~/templates`: you'll use these files later.
+    cmds: [ls -la, ls ~/templates, cat ~/templates/ci.yml.draft]
+
+  - id: readme
+    title: Write a README using GitHub Flavored Markdown
+    instructions: |
+      Create **README.md**. It must contain:
+
+      - a `#` heading
+      - a **task list** item, for example `- [ ] Add tests`
+      - a **table** (lines starting with `|`)
+      - a **fenced code block** (three backticks)
+
+      Task lists and tables often appear on the exam. GitHub shows task
+      lists as clickable checkboxes in issues and pull requests.
+    checks:
+      - type: file.contains
+        title: "README has a # heading"
+        path: ~/my-repo/README.md
+        pattern: "^# "
+        fail: "README.md needs a heading line starting with `# `."
+      - type: file.contains
+        title: "README has a task list item"
+        path: ~/my-repo/README.md
+        pattern: '^[-*] \[[ xX]\] '
+        fail: "No task list item. Add a line like `- [ ] Add tests`."
+      - type: file.contains
+        title: "README has a table"
+        path: ~/my-repo/README.md
+        pattern: '^\|.*\|'
+        fail: "No table. Add rows like `| Feature | Status |`."
+      - type: file.contains
+        title: "README has a fenced code block"
+        path: ~/my-repo/README.md
+        pattern: "```"
+        fixed: true
+        fail: "No fenced code block. Add a line with three backticks, some code, then three backticks."
+    hints:
+      - "`nano README.md` is the easiest way. Write it like a normal Markdown file."
+      - |
+        A table needs a header row and a divider row:
+        `| Feature | Status |` then `| --- | --- |` then `| Login | Done |`
+    solution: |
+      cd ~/my-repo
+      cat > README.md <<'EOF'
+      # My Repo
+
+      A small example project.
+
+      ## Roadmap
+
+      - [x] Create the project
+      - [ ] Add tests
+
+      | Feature | Status |
+      | --- | --- |
+      | Greeting | Done |
+
+      ```bash
+      node index.js
+      ```
+      EOF
+
+  - id: license
+    title: Add a LICENSE
+    instructions: |
+      Code with **no license** is "all rights reserved" by default: people can
+      view it, but they can't legally reuse it.
+
+      Copy `~/templates/MIT.txt` to **LICENSE** (no file extension) and
+      replace `[year]` and `[fullname]` with a real year and your name.
+    checks:
+      - type: file.contains
+        title: "LICENSE is the MIT License"
+        path: ~/my-repo/LICENSE
+        pattern: "MIT License"
+        fixed: true
+        fail: "No LICENSE file with the MIT text. `cp ~/templates/MIT.txt LICENSE`."
+      - type: file.contains
+        title: "Copyright line has a real year"
+        path: ~/my-repo/LICENSE
+        pattern: 'Copyright \(c\) [0-9]{4} '
+        fail: "Replace `[year]` with an actual year, like 2026."
+      - type: script.custom
+        title: "No [fullname] placeholder left"
+        script: "[ -f ~/my-repo/LICENSE ] && ! grep -qF '[fullname]' ~/my-repo/LICENSE"
+        fail: "LICENSE still says `[fullname]`. Replace it with your name."
+    hints:
+      - "Copy the file first, then edit it with nano."
+      - "`sed -e 's/\\[year\\]/2026/' -e 's/\\[fullname\\]/Your Name/' ~/templates/MIT.txt > LICENSE`"
+    solution: |
+      cd ~/my-repo
+      sed -e 's/\[year\]/2026/' -e 's/\[fullname\]/Example Developer/' ~/templates/MIT.txt > LICENSE
+
+  - id: community
+    title: Add community health files
+    instructions: |
+      Create these four files (a line or two of content is enough):
+
+      | File | Purpose |
+      | --- | --- |
+      | `CONTRIBUTING.md` | How to contribute |
+      | `SECURITY.md` | How to report a vulnerability privately |
+      | `.github/ISSUE_TEMPLATE/bug_report.md` | Bug report template. Must start with front matter containing a `name:` line |
+      | `.github/pull_request_template.md` | Pre-filled PR description |
+
+      A bug_report.md with front matter looks like this:
+
+      ```markdown
+      ---
+      name: Bug report
+      about: Report something that isn't working
+      ---
+      **What happened?**
+      ```
+    checks:
+      - type: file.exists
+        title: "CONTRIBUTING.md exists"
+        path: ~/my-repo/CONTRIBUTING.md
+        fail: "Missing CONTRIBUTING.md (repo root)."
+      - type: file.exists
+        title: "SECURITY.md exists"
+        path: ~/my-repo/SECURITY.md
+        fail: "Missing SECURITY.md (repo root)."
+      - type: file.contains
+        title: "Bug report template has a name: field"
+        path: ~/my-repo/.github/ISSUE_TEMPLATE/bug_report.md
+        pattern: "^name: *[^ ]"
+        fail: "No .github/ISSUE_TEMPLATE/bug_report.md with a `name:` line."
+      - type: file.exists
+        title: "PR template exists"
+        path: ~/my-repo/.github/pull_request_template.md
+        fail: "Missing .github/pull_request_template.md."
+    hints:
+      - "`mkdir -p .github/ISSUE_TEMPLATE` creates both folders at once."
+      - "`echo 'Open an issue before submitting a pull request.' > CONTRIBUTING.md`"
+      - "`printf -- '---\\nname: Bug report\\nabout: Report a problem\\n---\\n' > .github/ISSUE_TEMPLATE/bug_report.md`"
+    solution: |
+      cd ~/my-repo
+      mkdir -p .github/ISSUE_TEMPLATE
+      echo 'Open an issue first, then a pull request.' > CONTRIBUTING.md
+      echo 'Report vulnerabilities privately via a security advisory. Please do not open a public issue.' > SECURITY.md
+      printf -- '---\nname: Bug report\nabout: Report something that is not working\n---\n**What happened?**\n' > .github/ISSUE_TEMPLATE/bug_report.md
+      printf '## What does this PR do?\n\nCloses #\n' > .github/pull_request_template.md
+
+  - id: codeowners
+    title: Assign code owners
+    instructions: |
+      Create **.github/CODEOWNERS** with two rules:
+
+      ```text
+      *       @octocat
+      /docs/  @docs-team
+      ```
+
+      The first line makes **@octocat** the owner of everything. The second
+      makes **@docs-team** the owner of `/docs/`. When a pull request changes
+      owned files, GitHub automatically requests a review from the owners.
+      If several lines match a file, the last matching line wins.
+    checks:
+      - type: file.contains
+        title: "A default owner for everything (* @someone)"
+        path: ~/my-repo/.github/CODEOWNERS
+        pattern: '^\*[[:space:]]+@[A-Za-z0-9_/-]+'
+        fail: "No `* @owner` rule in .github/CODEOWNERS."
+      - type: file.contains
+        title: "An owner for /docs/"
+        path: ~/my-repo/.github/CODEOWNERS
+        pattern: '^/?docs/[[:space:]]+@[A-Za-z0-9_/-]+'
+        fail: "No `/docs/ @owner` rule in .github/CODEOWNERS."
+    hints:
+      - "Format: `<path pattern> <@user or @org/team>`, one rule per line."
+      - "`printf '*       @octocat\\n/docs/  @docs-team\\n' > .github/CODEOWNERS`"
+    solution: |
+      cd ~/my-repo
+      mkdir -p .github
+      printf '*       @octocat\n/docs/  @docs-team\n' > .github/CODEOWNERS
+
+  - id: workflow
+    title: Add a GitHub Actions workflow
+    instructions: |
+      Copy `~/templates/ci.yml.draft` to **.github/workflows/ci.yml** and
+      fill in the two `TODO`s:
+
+      - `on:` should trigger on **push** and **pull_request** → `[push, pull_request]`
+      - `runs-on:` should use **ubuntu-latest**
+
+      Workflows only run if they're stored in `.github/workflows/`.
+    checks:
+      - type: file.contains
+        title: "Workflow triggers on push or pull_request"
+        path: ~/my-repo/.github/workflows/ci.yml
+        pattern: '^on:[[:space:]]*\[?[[:space:]]*(push|pull_request)'
+        fail: "No .github/workflows/ci.yml with an `on: [push, pull_request]` line."
+      - type: file.contains
+        title: "Job runs on ubuntu-latest"
+        path: ~/my-repo/.github/workflows/ci.yml
+        pattern: 'runs-on:[[:space:]]*ubuntu-latest'
+        fail: "Set `runs-on: ubuntu-latest`."
+      - type: script.custom
+        title: "No TODOs left"
+        script: "[ -f ~/my-repo/.github/workflows/ci.yml ] && ! grep -q TODO ~/my-repo/.github/workflows/ci.yml"
+        fail: "ci.yml still has a TODO."
+    hints:
+      - "`mkdir -p .github/workflows && cp ~/templates/ci.yml.draft .github/workflows/ci.yml`"
+      - "Then `nano .github/workflows/ci.yml` and replace each TODO (and its comment)."
+    solution: |
+      cd ~/my-repo
+      mkdir -p .github/workflows
+      sed -e 's/^on: TODO.*/on: [push, pull_request]/' -e 's/runs-on: TODO.*/runs-on: ubuntu-latest/' ~/templates/ci.yml.draft > .github/workflows/ci.yml
+
+  - id: commit
+    title: Commit the files
+    instructions: |
+      Stage everything and commit it. `git status` should then be clean.
+    checks:
+      - type: command.exit_code
+        title: "All the new files are committed"
+        run: git -C ~/my-repo ls-files --error-unmatch README.md LICENSE CONTRIBUTING.md SECURITY.md .github/CODEOWNERS .github/workflows/ci.yml .github/pull_request_template.md .github/ISSUE_TEMPLATE/bug_report.md
+        code: 0
+        fail: "Some files aren't committed yet. `git status` shows which."
+      - type: git.clean_worktree
+        title: "Working tree is clean"
+        repo: ~/my-repo
+        fail: "`git status` still shows changes."
+    hints:
+      - "`git add -A` stages everything, including new folders."
+      - "`git add -A && git commit -m \"Add community health files\"`"
+    solution: |
+      cd ~/my-repo
+      git add -A
+      git commit -m "Add README, license, templates, CODEOWNERS and CI"

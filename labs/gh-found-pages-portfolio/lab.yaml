@@ -1,0 +1,207 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: gh-found-pages-portfolio
+  title: "Bonus: Build a GitHub Pages Portfolio"
+  description: >-
+    GitHub Pages publishes a repository of HTML, CSS and JavaScript as a
+    website. Build the kind of two-page static site you'd publish at
+    username.github.io: a heading section, a projects page, navigation links
+    and a dark-mode toggle.
+  tags: [html, css, javascript, github-pages, github-foundations]
+  difficulty: beginner
+  estimatedMinutes: 25
+runtime:
+  type: web
+  entry: index.html
+files:
+  - path: index.html
+    content: |
+      <!doctype html>
+      <html lang="en">
+        <head>
+          <meta charset="utf-8" />
+          <meta name="viewport" content="width=device-width, initial-scale=1" />
+          <title>My Portfolio</title>
+          <link rel="stylesheet" href="styles.css" />
+        </head>
+        <body>
+          <!-- Step 3: add a <nav> here with a link to projects.html -->
+          <header>
+            <h1 id="name">Your Name</h1>
+            <p class="tagline"></p>
+          </header>
+          <!-- Step 4: add <button id="theme-toggle">Toggle theme</button> -->
+          <script src="app.js"></script>
+        </body>
+      </html>
+  - path: styles.css
+    content: |
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 0 auto;
+        max-width: 720px;
+        padding: 24px;
+      }
+      /* Step 2: style #name and .tagline */
+      /* Step 4: add a body.dark rule */
+  - path: app.js
+    content: |
+      // Step 4: clicking #theme-toggle should toggle the "dark" class on <body>
+  - path: README.md
+    editable: false
+    content: |
+      # GitHub Pages portfolio
+
+      On GitHub, push these files to a repo named `<username>.github.io`,
+      or enable **Settings → Pages** on any repo, and GitHub serves
+      `index.html` as your site's home page. No server is needed.
+ui:
+  layout: editor-preview
+  allowNewFiles: true
+steps:
+  - id: hero
+    title: Add your name and tagline
+    instructions: |
+      In **index.html**, replace `Your Name` in `<h1 id="name">` with your
+      name, and add a one-line tagline to `<p class="tagline">`.
+
+      For example: *"Web developer learning Git and GitHub."*
+    checks:
+      - type: dom.text
+        title: "#name has your name"
+        selector: "h1#name"
+        pattern: "^(?!\\s*Your Name\\s*$)\\s*\\S.*"
+        fail: "The h1 still says \"Your Name\". Replace it with your name."
+      - type: dom.text
+        title: ".tagline isn't empty"
+        selector: "p.tagline"
+        fail: "The tagline paragraph is empty."
+    hints:
+      - "Edit the text between `<h1 id=\"name\">` and `</h1>`."
+  - id: style
+    title: Add styles
+    instructions: |
+      In **styles.css**:
+
+      - set the colour of `#name` to **#6e40c9** (purple)
+      - make `.tagline` *italic* (`font-style: italic`)
+    checks:
+      - type: css.property
+        title: "#name is #6e40c9"
+        selector: "h1#name"
+        property: color
+        equals: "#6e40c9"
+        fail: "#name isn't #6e40c9 yet."
+      - type: css.property
+        title: ".tagline is italic"
+        selector: "p.tagline"
+        property: font-style
+        equals: italic
+        fail: ".tagline isn't italic."
+    hints:
+      - "`#name { color: #6e40c9; }`"
+      - "`.tagline { font-style: italic; }`"
+
+  - id: pages
+    title: Add a projects page and navigation
+    instructions: |
+      1. Create a new file **projects.html** with at least **two** elements
+         with the class `project` (for example, `<article class="project">`),
+         and a link back to the home page: `<a href="index.html">Home</a>`.
+      2. In **index.html**, add a `<nav>` containing
+         `<a href="projects.html">Projects</a>`.
+
+      Click the link in the preview to switch pages. A multi-page static site
+      on GitHub Pages works the same way.
+    checks:
+      - type: file.exists
+        title: "projects.html exists"
+        path: projects.html
+        fail: "Create a file named projects.html (use the + in the file tree)."
+      - type: dom.count
+        title: "projects.html lists at least 2 projects"
+        page: projects.html
+        selector: ".project"
+        min: 2
+        fail: "projects.html needs at least two elements with class=\"project\"."
+      - type: dom.exists
+        title: "projects.html links back home"
+        page: projects.html
+        selector: 'a[href="index.html"]'
+        fail: "Add `<a href=\"index.html\">Home</a>` to projects.html."
+      - type: dom.exists
+        title: "index.html has a nav link to projects.html"
+        selector: 'nav a[href="projects.html"]'
+        fail: "Add a `<nav>` with `<a href=\"projects.html\">Projects</a>` to index.html."
+    hints:
+      - "Copy index.html's structure into projects.html to start."
+      - "`<nav><a href=\"projects.html\">Projects</a></nav>`"
+  - id: dark
+    title: Add a dark mode toggle
+    instructions: |
+      Add `<button id="theme-toggle">Toggle theme</button>` to index.html.
+      In **app.js**, clicking the button should toggle the class **dark** on
+      `<body>`. In **styles.css**, add a `body.dark` rule (dark background,
+      light text).
+
+      The check clicks the button twice: the first click must turn dark mode
+      on, and the second must turn it off.
+    checks:
+      - type: js.assert
+        title: "The button toggles body.dark on and off"
+        script: |
+          if (!$("#theme-toggle")) return "No #theme-toggle button found";
+          if (document.body.classList.contains("dark")) return "Page should start in light mode";
+          click("#theme-toggle"); await sleep(20);
+          if (!document.body.classList.contains("dark")) return "First click didn't add .dark to <body>";
+          click("#theme-toggle"); await sleep(20);
+          return !document.body.classList.contains("dark") || "Second click didn't remove .dark";
+      - type: file.contains
+        title: "styles.css has a body.dark rule"
+        path: styles.css
+        pattern: "body\\.dark"
+        fail: "Add a `body.dark { ... }` rule to styles.css."
+    hints:
+      - "`document.querySelector('#theme-toggle').addEventListener('click', ...)`"
+      - "`document.body.classList.toggle('dark')`"
+solution:
+  index.html: |
+    <!doctype html>
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>My Portfolio</title>
+        <link rel="stylesheet" href="styles.css" />
+      </head>
+      <body>
+        <nav><a href="projects.html">Projects</a></nav>
+        <header>
+          <h1 id="name">Alex Example</h1>
+          <p class="tagline">Web developer learning Git and GitHub.</p>
+        </header>
+        <button id="theme-toggle">Toggle theme</button>
+        <script src="app.js"></script>
+      </body>
+    </html>
+  styles.css: |
+    body { font-family: system-ui, sans-serif; margin: 0 auto; max-width: 720px; padding: 24px; }
+    #name { color: #6e40c9; }
+    .tagline { font-style: italic; }
+    body.dark { background: #0d1117; color: #e6edf3; }
+  app.js: |
+    document.querySelector("#theme-toggle").addEventListener("click", () => {
+      document.body.classList.toggle("dark");
+    });
+  projects.html: |
+    <!doctype html>
+    <html lang="en">
+      <head><meta charset="utf-8" /><title>Projects</title><link rel="stylesheet" href="styles.css" /></head>
+      <body>
+        <nav><a href="index.html">Home</a></nav>
+        <h1>Projects</h1>
+        <article class="project"><h2>Calculator</h2><p>A command-line calculator written in Bash.</p></article>
+        <article class="project"><h2>Team Project</h2><p>A shared repository used to practise Git remotes.</p></article>
+      </body>
+    </html>

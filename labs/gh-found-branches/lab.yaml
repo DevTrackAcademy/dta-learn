@@ -1,0 +1,191 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: gh-found-branches
+  title: "Branch, Merge and Tag"
+  description: >-
+    Create a feature branch, commit a new page on it without affecting main,
+    merge it back, tag a release, and delete the branch.
+  tags: [git, github-foundations, branching]
+  difficulty: beginner
+  estimatedMinutes: 20
+runtime:
+  type: terminal
+  image: webvm-debian
+  limits: { idleTimeoutMinutes: 30 }
+shell:
+  rc: "export EDITOR=nano"
+init:
+  - run: |
+      rm -rf ~/website
+      mkdir -p ~/website && cd ~/website
+      git init -q
+      export GIT_AUTHOR_NAME="Example Developer" GIT_AUTHOR_EMAIL="dev@example.com"
+      export GIT_COMMITTER_NAME="Example Developer" GIT_COMMITTER_EMAIL="dev@example.com"
+      printf '# Website\n\n- Home page\n' > README.md
+      printf 'Welcome to the home page.\n' > home.md
+      git add . && git commit -qm "Create website"
+      git branch -m main
+      printf -- '- About page\n' >> README.md
+      printf 'About us: a small example website.\n' > about.md
+      git add . && git commit -qm "Add about page"
+ui:
+  cwd: /home/user/website
+  cheatsheet:
+    - title: Branches
+      items:
+        - { cmd: git branch, desc: "List branches (* marks the current one)" }
+        - { cmd: "git checkout -b <name>", desc: "Create a branch and switch to it (newer Git: git switch -c)" }
+        - { cmd: "git checkout <name>", desc: "Switch to an existing branch" }
+        - { cmd: "git branch -d <name>", desc: "Delete a merged branch" }
+    - title: Merge and tag
+      items:
+        - { cmd: "git merge <branch>", desc: "Bring <branch>'s commits into the current branch" }
+        - { cmd: "git tag v1.0", desc: "Add a permanent label to the current commit" }
+        - { cmd: git log --oneline --graph --all, desc: "Show all branches as a graph" }
+steps:
+  - id: explore
+    title: Look at the history
+    instructions: |
+      Run the commands below. There's one branch, **main**, with two commits.
+      `--graph --all` draws every branch. With one branch it's a straight
+      line; after this lab it will show more.
+    cmds: [git branch, git log --oneline --graph --all]
+
+  - id: branch
+    title: Create a branch
+    instructions: |
+      Create a branch called **feature/contact-page** and switch to it with
+      one command.
+
+      A branch is just a movable pointer to a commit, so creating one is fast
+      and uses almost no space.
+    checks:
+      - type: git.branch_exists
+        title: "feature/contact-page exists"
+        repo: ~/website
+        branch: feature/contact-page
+        fail: "No branch named feature/contact-page yet. Run `git branch` to list branches."
+      - type: git.current_branch
+        title: "You're on feature/contact-page"
+        repo: ~/website
+        branch: feature/contact-page
+        fail: "The branch exists but you're not on it. `git checkout feature/contact-page`."
+    hints:
+      - "`checkout -b` creates *and* switches."
+      - "`git checkout -b feature/contact-page`"
+    solution: cd ~/website && git checkout -b feature/contact-page
+
+  - id: commit
+    title: Commit on the branch
+    instructions: |
+      On **feature/contact-page**, create **contact.md** with any content
+      (for example, "Email: hello@example.com") and commit it.
+
+      Then run `git checkout main` and `ls`. contact.md isn't there.
+      Run `git checkout feature/contact-page` again and it's back.
+      Each branch has its own version of the files.
+    checks:
+      - type: git.commit_count
+        title: "feature/contact-page has a commit that main doesn't"
+        repo: ~/website
+        ref: feature/contact-page
+        base: main
+        min: 1
+        fail: "feature/contact-page has no new commits. Add and commit contact.md on it."
+      - type: command.exit_code
+        title: "contact.md is committed on feature/contact-page"
+        run: git -C ~/website cat-file -e feature/contact-page:contact.md
+        code: 0
+        fail: "contact.md isn't in a commit on feature/contact-page yet."
+      - type: script.custom
+        title: "main doesn't have contact.md (yet)"
+        script: "! git -C ~/website cat-file -e main:contact.md 2>/dev/null"
+        fail: "contact.md is already on main. You committed on the wrong branch."
+    hints:
+      - "Make sure `git branch` shows `* feature/contact-page` before committing."
+      - "`echo 'Email: hello@example.com' > contact.md`"
+      - "`git add contact.md && git commit -m \"Add contact page\"`"
+    solution: |
+      cd ~/website
+      git checkout feature/contact-page
+      printf 'Email: hello@example.com\n' > contact.md
+      git add contact.md
+      git commit -m "Add contact page"
+
+  - id: merge
+    title: Merge the branch into main
+    instructions: |
+      Switch to **main** and merge **feature/contact-page** into it.
+
+      Because main has no new commits since you created the branch, Git does
+      a **fast-forward**: it moves main forward to the branch's latest commit.
+      No merge commit is created.
+    checks:
+      - type: git.current_branch
+        title: "You're on main"
+        repo: ~/website
+        branch: main
+        fail: "Switch to main first: `git checkout main`."
+      - type: git.merged
+        title: "feature/contact-page is merged into main"
+        repo: ~/website
+        branch: feature/contact-page
+        into: main
+        fail: "main doesn't contain feature/contact-page's commits. Run `git merge feature/contact-page` on main."
+      - type: file.exists
+        title: "contact.md is in your working folder"
+        path: ~/website/contact.md
+        fail: "contact.md isn't on main yet."
+    hints:
+      - "You always merge *into* the branch you're on."
+      - "`git checkout main` then `git merge feature/contact-page`"
+    solution: cd ~/website && git checkout main && git merge feature/contact-page
+
+  - id: tag
+    title: Tag the release
+    instructions: |
+      Tag the current commit on main as **v1.0**.
+
+      Unlike branches, tags don't move. On GitHub, **Releases** are built on
+      tags.
+    checks:
+      - type: command.exit_code
+        title: "Tag v1.0 exists"
+        run: git -C ~/website rev-parse -q --verify refs/tags/v1.0
+        code: 0
+        fail: "No tag v1.0 yet. Run `git tag` to list tags."
+      - type: script.custom
+        title: "v1.0 points at the latest commit on main"
+        script: |
+          cd ~/website || exit 1
+          [ "$(git rev-parse 'v1.0^{commit}')" = "$(git rev-parse main)" ]
+        fail: "v1.0 points at the wrong commit. Delete it (`git tag -d v1.0`) and tag again on main."
+    hints:
+      - "`git tag <name>` tags the commit you're on."
+      - "`git tag v1.0`"
+    solution: cd ~/website && git tag v1.0
+
+  - id: cleanup
+    title: Delete the branch
+    instructions: |
+      The branch is merged, so you no longer need it. Delete
+      **feature/contact-page**.
+
+      Its commits are safe because they're now part of main. `git branch -d`
+      only deletes branches that are fully merged. (`git branch -D` deletes a
+      branch even if it isn't merged, so use it carefully.)
+    checks:
+      - type: script.custom
+        title: "feature/contact-page is deleted"
+        script: "! git -C ~/website rev-parse -q --verify refs/heads/feature/contact-page"
+        fail: "feature/contact-page still exists. `git branch -d feature/contact-page`."
+      - type: command.exit_code
+        title: "contact.md is still on main"
+        run: git -C ~/website cat-file -e main:contact.md
+        code: 0
+        fail: "main doesn't have contact.md. Did you merge before deleting?"
+    hints:
+      - "Lowercase `-d` is the safe delete."
+      - "`git branch -d feature/contact-page`"
+    solution: cd ~/website && git branch -d feature/contact-page

@@ -1,0 +1,195 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: gh-found-remotes
+  title: "Clone, Push and Pull"
+  description: >-
+    The sandbox has no internet access, so a local bare repository plays the
+    role of GitHub. Clone it, push a branch, pull a teammate's new commit,
+    and push your merged work to the remote main branch.
+  tags: [git, github-foundations, remotes]
+  difficulty: beginner
+  estimatedMinutes: 20
+runtime:
+  type: terminal
+  image: webvm-debian
+  limits: { idleTimeoutMinutes: 30 }
+shell:
+  rc: "export EDITOR=nano"
+init:
+  - run: |
+      rm -rf ~/github/team-project.git ~/teammate ~/team-project ~/.tp-tmp
+      export GIT_AUTHOR_NAME="Teammate" GIT_AUTHOR_EMAIL="teammate@example.com"
+      export GIT_COMMITTER_NAME="Teammate" GIT_COMMITTER_EMAIL="teammate@example.com"
+      mkdir -p ~/github
+      git init -q --bare ~/github/team-project.git
+      git --git-dir="$HOME/github/team-project.git" symbolic-ref HEAD refs/heads/main
+      mkdir -p ~/.tp-tmp && cd ~/.tp-tmp
+      git init -q
+      printf '# Team Project\n\nA shared repository for practising remotes.\n' > README.md
+      git add . && git commit -qm "Create project"
+      git push -q "$HOME/github/team-project.git" HEAD:refs/heads/main
+      cd ~ && rm -rf ~/.tp-tmp
+      mkdir -p ~/teammate
+      git clone -q ~/github/team-project.git ~/teammate/team-project
+      cat > ~/teammate/push-update.sh <<'EOF'
+      #!/bin/bash
+      set -e
+      cd ~/teammate/team-project
+      git pull -q origin main
+      if [ -f changelog.md ]; then
+        echo "Your teammate has already pushed changelog.md."
+        exit 0
+      fi
+      printf '# Changelog\n\n- Version 1.0: first release\n' > changelog.md
+      git add changelog.md
+      git -c user.name="Teammate" -c user.email="teammate@example.com" commit -qm "Add changelog"
+      git push -q origin main
+      echo "Your teammate pushed 'Add changelog' to origin/main. Your local main doesn't have it yet."
+      EOF
+      chmod +x ~/teammate/push-update.sh
+ui:
+  cwd: /home/user
+  cheatsheet:
+    - title: Remotes
+      items:
+        - { cmd: "git clone <url> <folder>", desc: "Copy a remote repo to your machine" }
+        - { cmd: git remote -v, desc: "Show where origin points" }
+        - { cmd: "git push -u origin <branch>", desc: "Upload a branch and set its upstream" }
+        - { cmd: git fetch, desc: "Download new commits without changing your files" }
+        - { cmd: git pull, desc: "fetch + merge into your current branch" }
+        - { cmd: git log --oneline --all --graph, desc: "See local and origin/* branches" }
+steps:
+  - id: explore
+    title: Look at the setup
+    instructions: |
+      `~/github/team-project.git` is a **bare repository**: it has no working
+      files, only history. This is how GitHub stores repositories on its
+      servers. In this lab it acts as your remote.
+
+      `~/teammate/` contains a teammate's copy of the project and a script
+      you'll run later to simulate them pushing a change. Don't edit it.
+    cmds: [ls ~/github, ls ~/teammate]
+
+  - id: clone
+    title: Clone the repository
+    instructions: |
+      Clone `~/github/team-project.git` into **~/team-project**, then `cd`
+      into it.
+
+      On GitHub you would use an `https://github.com/...` URL. Here a file
+      path works the same way. `git remote -v` shows that Git automatically
+      named the source **origin**.
+    checks:
+      - type: dir.exists
+        title: "~/team-project is a Git repo"
+        path: ~/team-project/.git
+        fail: "No ~/team-project repo yet. `git clone ~/github/team-project.git ~/team-project`."
+      - type: command.output_matches
+        title: "origin points at the remote repository"
+        run: git -C ~/team-project remote get-url origin
+        pattern: "github/team-project\\.git$"
+        fail: "origin doesn't point at ~/github/team-project.git. Check `git remote -v`."
+      - type: file.exists
+        title: "README.md was cloned"
+        path: ~/team-project/README.md
+        fail: "README.md is missing. Did the clone finish?"
+    hints:
+      - "`git clone <source> <destination-folder>`"
+      - "`git clone ~/github/team-project.git ~/team-project && cd ~/team-project`"
+    solution: git clone ~/github/team-project.git ~/team-project
+
+  - id: push-branch
+    title: Push a branch
+    instructions: |
+      Inside ~/team-project:
+
+      1. Create and switch to a branch called **add-docs**.
+      2. Create **docs.md** with some text and commit it.
+      3. Push the branch to origin **with upstream tracking**:
+         `git push -u origin add-docs`.
+
+      On GitHub, this is when the site shows a banner offering
+      **Compare & pull request** for the branch you just pushed.
+    checks:
+      - type: git.remote_has
+        title: "origin has an add-docs branch"
+        repo: ~/team-project
+        remote: origin
+        branch: add-docs
+        fail: "origin has no add-docs branch yet. Push it with `git push -u origin add-docs`."
+      - type: command.exit_code
+        title: "The pushed add-docs branch contains docs.md"
+        run: git --git-dir="$HOME/github/team-project.git" cat-file -e add-docs:docs.md
+        code: 0
+        fail: "The remote add-docs branch doesn't contain docs.md. Commit it, then push again."
+      - type: command.output_matches
+        title: "add-docs tracks origin/add-docs"
+        run: git -C ~/team-project rev-parse --abbrev-ref 'add-docs@{upstream}'
+        pattern: "^origin/add-docs$"
+        fail: "No upstream set. Push with `-u`: `git push -u origin add-docs`."
+    hints:
+      - "`git checkout -b add-docs`"
+      - "`echo '# Docs' > docs.md && git add docs.md && git commit -m \"Add docs\"`"
+      - "`git push -u origin add-docs`"
+    solution: |
+      cd ~/team-project
+      git checkout -b add-docs
+      printf '# Docs\n\nHow to set up the project.\n' > docs.md
+      git add docs.md
+      git commit -m "Add docs"
+      git push -u origin add-docs
+
+  - id: pull
+    title: Pull a teammate's changes
+    instructions: |
+      Run `~/teammate/push-update.sh`. It simulates your teammate pushing a
+      new commit to **main** on origin.
+
+      Your local main is now *behind* the remote. Switch to **main** in
+      ~/team-project and update it with `git pull`. (Optional: run
+      `git fetch` first and look at `git log --oneline --all` to see
+      `origin/main` move before you merge it.)
+    checks:
+      - type: script.custom
+        title: "Your main matches origin's main and has changelog.md"
+        script: |
+          cd ~/team-project || exit 1
+          [ "$(git rev-parse main)" = "$(git --git-dir="$HOME/github/team-project.git" rev-parse main)" ] || exit 1
+          git cat-file -e main:changelog.md
+        fail: "Your local main is out of date (or the teammate script hasn't run). Run the script, then `git checkout main && git pull`."
+    hints:
+      - "First run `~/teammate/push-update.sh` so there's something to pull."
+      - "`git pull` updates the branch you're on, so switch to main first."
+      - "`git checkout main && git pull`"
+    solution: |
+      ~/teammate/push-update.sh
+      cd ~/team-project
+      git checkout main
+      git pull
+
+  - id: ship
+    title: Merge and push to main
+    instructions: |
+      On GitHub, a pull request would normally do this step. In this lab you
+      merge locally instead.
+
+      On **main**, merge **add-docs** and push main to origin. Because main
+      has a new commit (your teammate's), this is a real merge, not a
+      fast-forward. Use `--no-edit` to keep the default message.
+    checks:
+      - type: script.custom
+        title: "origin's main has both docs.md and changelog.md"
+        script: |
+          G="$HOME/github/team-project.git"
+          git --git-dir="$G" cat-file -e main:docs.md && git --git-dir="$G" cat-file -e main:changelog.md
+        fail: "origin/main doesn't have docs.md yet. Merge add-docs into main, then `git push origin main`."
+    hints:
+      - "Merge locally first, then push."
+      - "`git merge --no-edit add-docs`"
+      - "`git push origin main`"
+    solution: |
+      cd ~/team-project
+      git checkout main
+      git merge --no-edit add-docs
+      git push origin main

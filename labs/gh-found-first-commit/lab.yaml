@@ -1,0 +1,171 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: gh-found-first-commit
+  title: "Your First Commit"
+  description: >-
+    Check your Git setup, create an alias, create a new repository, write a
+    README, make your first commit, and rename the branch to main.
+  tags: [git, github-foundations, beginner]
+  difficulty: beginner
+  estimatedMinutes: 15
+runtime:
+  type: terminal
+  image: webvm-debian
+  limits: { idleTimeoutMinutes: 30 }
+shell:
+  rc: "export EDITOR=nano"
+init:
+  - run: |
+      rm -rf ~/my-project
+      git config --global --unset alias.st || true
+ui:
+  cwd: /home/user
+  cheatsheet:
+    - title: Setup
+      items:
+        - { cmd: git --version, desc: "Show the installed Git version" }
+        - { cmd: git config --global --list, desc: "Show your global settings" }
+        - { cmd: "git config --global alias.st status", desc: "Create a shortcut: git st" }
+    - title: Make a repo
+      items:
+        - { cmd: "mkdir ~/my-project && cd ~/my-project", desc: "Create a folder and move into it" }
+        - { cmd: git init, desc: "Turn the current folder into a Git repo" }
+        - { cmd: git status, desc: "Show the state of your files" }
+    - title: Save work
+      items:
+        - { cmd: "git add README.md", desc: "Stage a file" }
+        - { cmd: 'git commit -m "Add README"', desc: "Commit the staged changes with a message" }
+        - { cmd: git log --oneline, desc: "List commits, one per line" }
+        - { cmd: "git branch -m main", desc: "Rename the current branch to main" }
+steps:
+  - id: say-hi
+    title: Check your Git setup
+    instructions: |
+      Check which version of Git is installed, then list your global settings.
+
+      Notice that `user.name` and `user.email` are already set. Git records
+      them as the author of every commit. On your own computer you would set
+      them yourself with `git config --global user.name "..."`.
+
+      This step isn't graded.
+    cmds: [git --version, git config --global --list]
+
+  - id: alias
+    title: Create an alias
+    instructions: |
+      You'll run `git status` very often, so create a shorter version.
+
+      Create a **global alias** so that `git st` runs `git status`.
+
+      If you try `git st` now, Git will say you're not in a repository.
+      That's expected: you haven't created one yet.
+    checks:
+      - type: command.output_matches
+        title: "`git st` is an alias for `status`"
+        run: git config --global alias.st
+        pattern: "^status$"
+        fail: "No alias yet. `git config --global alias.st` should print `status`."
+    hints:
+      - "Aliases are stored in your global config: `git config --global alias.<name> <command>`."
+      - "`git config --global alias.st status`"
+    solution: git config --global alias.st status
+
+  - id: init
+    title: Create the my-project repo
+    instructions: |
+      Create a folder called **~/my-project**, `cd` into it, and run `git init`.
+
+      Git creates a hidden `.git` folder. This folder **is** the repository:
+      it stores every commit and branch. If you delete it, the folder is no
+      longer a Git repository.
+
+      Run `ls -la` to see it.
+    checks:
+      - type: dir.exists
+        title: "~/my-project is a Git repository"
+        path: ~/my-project/.git
+        fail: "No ~/my-project/.git yet. Create the folder, cd into it, and run `git init`."
+    hints:
+      - "Two commands: `mkdir`, then `git init` inside the folder."
+      - "`mkdir ~/my-project && cd ~/my-project && git init`"
+    solution: mkdir -p ~/my-project && cd ~/my-project && git init
+
+  - id: readme
+    title: Write a README
+    instructions: |
+      Create **README.md** in the repo. The first line must be exactly:
+
+      ```text
+      # My Project
+      ```
+
+      You can add more text underneath. Then run `git st` (your new alias).
+      README.md is listed as **untracked**: Git can see the file but isn't
+      tracking it yet.
+    checks:
+      - type: file.contains
+        title: "README.md starts with a # My Project heading"
+        path: ~/my-project/README.md
+        pattern: "^# My Project"
+        fail: "README.md is missing or has no `# My Project` line. Check with `cat README.md`."
+    hints:
+      - "`echo` with `>` writes text to a file."
+      - "`echo '# My Project' > README.md` (or use `nano README.md`)."
+    solution: |
+      cd ~/my-project
+      printf '# My Project\n\nA practice repository for learning Git.\n' > README.md
+
+  - id: commit
+    title: Make your first commit
+    instructions: |
+      Two commands:
+
+      1. `git add README.md` moves the file to the **staging area**.
+      2. `git commit -m "Add README"` saves the staged changes as a commit.
+
+      The commit message must **start with** `Add README`.
+      Afterwards, `git st` should report a clean working tree, and
+      `git log --oneline` shows your first commit.
+    checks:
+      - type: git.commit_count
+        title: "The repo has at least one commit"
+        repo: ~/my-project
+        min: 1
+        fail: "No commits yet. Stage with `git add`, then `git commit -m ...`."
+      - type: git.commit_message_matches
+        title: "Latest commit message starts with \"Add README\""
+        repo: ~/my-project
+        pattern: "^Add README"
+        fail: "Your latest commit message doesn't start with `Add README`. Check `git log --oneline`."
+      - type: git.clean_worktree
+        title: "Nothing left uncommitted"
+        repo: ~/my-project
+        fail: "`git status` still shows changes. Add and commit them."
+    hints:
+      - "Stage first, then commit. Git won't commit if nothing is staged."
+      - "`git add README.md`"
+      - "`git commit -m \"Add README\"`"
+    solution: |
+      cd ~/my-project
+      git add README.md
+      git commit -m "Add README"
+
+  - id: main
+    title: Rename master to main
+    instructions: |
+      Run `git branch`. This sandbox uses an older Git, so your branch is
+      called **master**. GitHub (and the exam) uses **main** as the default
+      branch name for new repositories.
+
+      Rename your current branch to **main**.
+    checks:
+      - type: git.current_branch
+        title: "You're on a branch called main"
+        repo: ~/my-project
+        branch: main
+        fail: "You're not on main yet. Run `git branch` to see the current branch."
+    hints:
+      - "`git branch -m <new-name>` renames the branch you're on."
+      - "`git branch -m main`"
+    solution: cd ~/my-project && git branch -m main

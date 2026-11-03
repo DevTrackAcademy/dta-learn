@@ -1,0 +1,242 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: gh-found-capstone-github-flow
+  title: "Capstone: Fix a Bug with the GitHub Flow"
+  description: >-
+    Issue #7 reports that the calculator's add script subtracts instead of
+    adding. Complete the full GitHub Flow: clone, branch, fix, commit with a
+    closing keyword, push, merge the pull request, and clean up.
+  tags: [git, github, github-foundations, capstone]
+  difficulty: intermediate
+  estimatedMinutes: 25
+runtime:
+  type: terminal
+  image: webvm-debian
+  limits: { idleTimeoutMinutes: 45 }
+shell:
+  rc: "export EDITOR=nano"
+init:
+  - run: |
+      rm -rf ~/github/calculator.git ~/calculator ~/.calc-tmp ~/ISSUE-7.md
+      export GIT_AUTHOR_NAME="Project Maintainer" GIT_AUTHOR_EMAIL="maintainer@example.com"
+      export GIT_COMMITTER_NAME="Project Maintainer" GIT_COMMITTER_EMAIL="maintainer@example.com"
+      mkdir -p ~/github
+      git init -q --bare ~/github/calculator.git
+      git --git-dir="$HOME/github/calculator.git" symbolic-ref HEAD refs/heads/main
+      mkdir -p ~/.calc-tmp && cd ~/.calc-tmp
+      git init -q
+      printf '# Calculator\n\nA command-line calculator. Usage: `bash add.sh 2 3`\n' > README.md
+      printf '#!/bin/bash\n# Usage: bash add.sh A B   -> prints A + B\necho $(( $1 - $2 ))\n' > add.sh
+      git add . && git commit -qm "Add calculator"
+      git push -q "$HOME/github/calculator.git" HEAD:refs/heads/main
+      cd ~ && rm -rf ~/.calc-tmp
+  - file: ~/ISSUE-7.md
+    content: |
+      # Issue #7: add.sh subtracts instead of adding
+
+      **Labels:** `bug` `good first issue`
+
+      ## What happened
+      `bash add.sh 2 3` prints `-1`.
+
+      ## Expected result
+      `5`.
+
+      ## Steps to reproduce
+      1. Clone the repository (in this lab: ~/github/calculator.git)
+      2. Run `bash add.sh 2 3`
+
+      ---
+      **Maintainer note:** Please fix this on a branch named `fix/issue-7`,
+      and reference this issue with a closing keyword in your commit message
+      so it closes automatically when the change is merged into main.
+    mode: "644"
+ui:
+  cwd: /home/user
+  cheatsheet:
+    - title: GitHub Flow
+      items:
+        - { cmd: "git clone ~/github/calculator.git ~/calculator", desc: "1. Clone" }
+        - { cmd: "git checkout -b fix/issue-7", desc: "2. Branch from main" }
+        - { cmd: 'git commit -am "Fix addition, fixes #7"', desc: "3. Commit with a closing keyword" }
+        - { cmd: "git push -u origin fix/issue-7", desc: "4. Push and open a PR" }
+        - { cmd: "git merge --no-ff --no-edit fix/issue-7", desc: "5. Merge the PR (on main)" }
+        - { cmd: "git push origin --delete fix/issue-7", desc: "6. Delete the remote branch" }
+steps:
+  - id: read
+    title: Read the issue
+    instructions: |
+      Start by reading the whole issue, including the maintainer note at the
+      end. It tells you which branch name to use and how to reference the
+      issue.
+    cmds: [cat ~/ISSUE-7.md]
+
+  - id: branch
+    title: Clone and create a branch
+    instructions: |
+      Clone `~/github/calculator.git` into **~/calculator** and create the
+      branch requested in the issue: **fix/issue-7**.
+
+      In the GitHub Flow, **main is always deployable**, so you never commit
+      directly to it.
+    checks:
+      - type: dir.exists
+        title: "~/calculator is cloned"
+        path: ~/calculator/.git
+        fail: "Clone first: `git clone ~/github/calculator.git ~/calculator`."
+      - type: git.current_branch
+        title: "You're on fix/issue-7"
+        repo: ~/calculator
+        branch: fix/issue-7
+        fail: "Not on fix/issue-7. Run `git checkout -b fix/issue-7` inside ~/calculator."
+    hints:
+      - "Clone, `cd`, then create the branch."
+      - "`git clone ~/github/calculator.git ~/calculator && cd ~/calculator && git checkout -b fix/issue-7`"
+    solution: |
+      git clone ~/github/calculator.git ~/calculator
+      cd ~/calculator && git checkout -b fix/issue-7
+
+  - id: fix
+    title: Fix the bug
+    instructions: |
+      Run `bash add.sh 2 3` and confirm it prints `-1`. Then fix **add.sh** so
+      it adds the two numbers.
+
+      The checks run the script with different numbers, so the fix must work
+      for any input, not just 2 and 3.
+    checks:
+      - type: command.output_matches
+        title: "add.sh 2 3 prints 5"
+        run: bash ~/calculator/add.sh 2 3
+        pattern: "^5$"
+        fail: "`bash add.sh 2 3` doesn't print 5 yet."
+      - type: command.output_matches
+        title: "add.sh -4 10 prints 6"
+        run: bash ~/calculator/add.sh -4 10
+        pattern: "^6$"
+        fail: "`bash add.sh -4 10` should print 6. Make sure the script adds its two inputs."
+    hints:
+      - "Look at the arithmetic inside `$(( ... ))`."
+      - "The `-` should be a `+`."
+      - "`sed -i 's/\\$1 - \\$2/$1 + $2/' add.sh` (or edit it with nano)"
+    solution: cd ~/calculator && sed -i 's/\$1 - \$2/$1 + $2/' add.sh
+
+  - id: commit
+    title: Commit with a closing keyword
+    instructions: |
+      Commit the fix on **fix/issue-7**. The commit message must reference
+      the issue with a **closing keyword**: `fixes #7`, `closes #7` or
+      `resolves #7` (any capitalisation; past tense also works).
+
+      On GitHub, when this commit reaches the default branch, issue #7
+      closes automatically.
+    checks:
+      - type: git.commit_count
+        title: "fix/issue-7 has a new commit"
+        repo: ~/calculator
+        ref: fix/issue-7
+        base: main
+        min: 1
+        fail: "No commits on fix/issue-7 beyond main."
+      - type: git.commit_message_matches
+        title: "Message closes #7"
+        repo: ~/calculator
+        ref: fix/issue-7
+        pattern: "([Ff]ix(e[sd])?|[Cc]lose[sd]?|[Rr]esolve[sd]?) #7\\b"
+        fail: "Your latest commit message needs a closing keyword, like `fixes #7`."
+      - type: git.clean_worktree
+        title: "Nothing left uncommitted"
+        repo: ~/calculator
+        fail: "You still have uncommitted changes."
+    hints:
+      - "`git commit -am` stages tracked files and commits in one step."
+      - "`git commit -am \"Fix addition in add.sh, fixes #7\"`"
+    solution: |
+      cd ~/calculator && git commit -am "Fix addition in add.sh, fixes #7"
+
+  - id: push
+    title: Push the branch
+    instructions: |
+      Push **fix/issue-7** to origin with upstream tracking.
+
+      On GitHub you would now click **Compare & pull request**, write a
+      description, request a review, and wait for the checks to pass.
+    checks:
+      - type: git.remote_has
+        title: "origin has fix/issue-7"
+        repo: ~/calculator
+        remote: origin
+        branch: fix/issue-7
+        fail: "origin doesn't have fix/issue-7. `git push -u origin fix/issue-7`."
+      - type: script.custom
+        title: "The pushed branch has your latest commit"
+        script: |
+          [ "$(git -C ~/calculator rev-parse fix/issue-7)" = "$(git --git-dir="$HOME/github/calculator.git" rev-parse fix/issue-7)" ]
+        fail: "Your local fix/issue-7 is ahead of origin. Push again."
+    hints:
+      - "`git push -u origin fix/issue-7`"
+    solution: cd ~/calculator && git push -u origin fix/issue-7
+
+  - id: merge
+    title: Merge the pull request
+    instructions: |
+      Assume the pull request has been reviewed and approved. Now merge it.
+
+      On **main**, merge **fix/issue-7** with `--no-ff` so a **merge commit**
+      is created even though a fast-forward is possible. This matches
+      GitHub's default **Create a merge commit** option. Then push main.
+    checks:
+      - type: script.custom
+        title: "origin's main has the fix"
+        script: |
+          git --git-dir="$HOME/github/calculator.git" show main:add.sh > /tmp/.add-check.sh 2>/dev/null || exit 1
+          [ "$(bash /tmp/.add-check.sh 2 3)" = "5" ]
+        fail: "origin/main still subtracts. Merge into main and `git push origin main`."
+      - type: command.exit_code
+        title: "origin's main tip is a merge commit"
+        run: git --git-dir="$HOME/github/calculator.git" rev-parse -q --verify 'main^2'
+        code: 0
+        fail: "No merge commit on origin/main. Use `git merge --no-ff --no-edit fix/issue-7`."
+    hints:
+      - "`git checkout main`"
+      - "`git merge --no-ff --no-edit fix/issue-7`"
+      - "`git push origin main`"
+    solution: |
+      cd ~/calculator
+      git checkout main
+      git merge --no-ff --no-edit fix/issue-7
+      git push origin main
+
+  - id: cleanup
+    title: Delete the branch
+    instructions: |
+      After a pull request is merged, GitHub offers a **Delete branch**
+      button. Do the same here: delete **fix/issue-7** on origin *and*
+      locally.
+
+      Then run `git log --oneline --graph` to see the result. You've
+      completed the whole GitHub Flow, and on GitHub issue #7 would now be
+      closed.
+    checks:
+      - type: script.custom
+        title: "fix/issue-7 is gone from origin"
+        script: "! git --git-dir=\"$HOME/github/calculator.git\" rev-parse -q --verify refs/heads/fix/issue-7"
+        fail: "origin still has fix/issue-7. `git push origin --delete fix/issue-7`."
+      - type: script.custom
+        title: "fix/issue-7 is gone locally"
+        script: "! git -C ~/calculator rev-parse -q --verify refs/heads/fix/issue-7"
+        fail: "Your local fix/issue-7 still exists. `git branch -d fix/issue-7`."
+      - type: script.custom
+        title: "origin's main still has the fix"
+        script: |
+          git --git-dir="$HOME/github/calculator.git" show main:add.sh > /tmp/.add-check.sh 2>/dev/null || exit 1
+          [ "$(bash /tmp/.add-check.sh 2 3)" = "5" ]
+        fail: "origin/main doesn't have the fix. Merge and push main before deleting the branch."
+    hints:
+      - "Remote: `git push origin --delete fix/issue-7`"
+      - "Local: `git branch -d fix/issue-7` (run it from main)"
+    solution: |
+      cd ~/calculator
+      git push origin --delete fix/issue-7
+      git branch -d fix/issue-7
