@@ -1,15 +1,16 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
+import localFont from "next/font/local";
 import Script from "next/script";
 import "./globals.css";
 
 const GA_ID = "G-W1BY1J8NY9";
 
-// Fonts are self-hosted by next/font, so they load on the cross-origin
-// isolated terminal route too (no third-party font requests).
-const spaceGrotesk = Space_Grotesk({ subsets: ["latin"], weight: ["500", "600", "700"], variable: "--font-space-grotesk", display: "swap" });
-const inter = Inter({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-inter", display: "swap" });
-const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], weight: ["400", "700"], variable: "--font-jetbrains-mono", display: "swap" });
+// Fonts are committed to the repo (latin subset, variable weight) and served
+// from our own origin, so they load on the cross-origin isolated terminal route
+// too and the build never fetches from Google Fonts.
+const spaceGrotesk = localFont({ src: "./fonts/space-grotesk-latin.woff2", weight: "500 700", variable: "--font-space-grotesk", display: "swap" });
+const inter = localFont({ src: "./fonts/inter-latin.woff2", weight: "400 700", variable: "--font-inter", display: "swap" });
+const jetbrainsMono = localFont({ src: "./fonts/jetbrains-mono-latin.woff2", weight: "400 700", variable: "--font-jetbrains-mono", display: "swap" });
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
