@@ -1,0 +1,253 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: sd1-typeahead
+  title: A typeahead that's kind to the server
+  description: |
+    Build a search-as-you-type box against a (fake) search API that counts
+    every call, like a server bill. Render results, debounce the keystrokes,
+    then cache prefixes so the same query never costs twice.
+  tags: [system-design, search, frontend, javascript]
+  difficulty: beginner
+  estimatedMinutes: 25
+runtime:
+  type: web
+  entry: index.html
+files:
+  - path: index.html
+    content: |
+      <!doctype html>
+      <html lang="en">
+        <head>
+          <meta charset="utf-8" />
+          <meta name="viewport" content="width=device-width, initial-scale=1" />
+          <title>City search</title>
+          <link rel="stylesheet" href="styles.css" />
+        </head>
+        <body>
+          <main>
+            <h1>Deliver to…</h1>
+            <input id="q" type="search" placeholder="Start typing a city" autocomplete="off" />
+            <ul id="results"></ul>
+            <p id="calls"></p>
+          </main>
+          <script src="api.js"></script>
+          <script src="app.js"></script>
+        </body>
+      </html>
+  - path: styles.css
+    content: |
+      body { font-family: system-ui, sans-serif; background: #fff8f0; color: #1b1f3b; margin: 0; }
+      main { max-width: 26rem; margin: 2rem auto; padding: 0 1rem; }
+      input { width: 100%; box-sizing: border-box; font: inherit; padding: 0.6rem 0.8rem; border: 3px solid #1b1f3b; border-radius: 12px; }
+      ul { list-style: none; padding: 0; margin: 0.5rem 0; }
+      li { padding: 0.45rem 0.8rem; border: 2px solid #1b1f3b; border-radius: 10px; margin-bottom: 0.35rem; background: #fff; }
+      #calls { font-family: ui-monospace, monospace; font-size: 0.8rem; opacity: 0.7; }
+  - path: api.js
+    editable: false
+    content: |
+      // A fake search API. Read-only: don't edit it.
+      // window.api.search(prefix) returns a Promise of up to 5 matching cities (about 40 ms later).
+      // window.api.calls counts every call, like the bill for a real search cluster.
+      (function () {
+        var CITIES = [
+          "Agra", "Ahmedabad", "Ajmer", "Amritsar", "Bengaluru", "Bhopal", "Bhubaneswar", "Chandigarh",
+          "Chennai", "Coimbatore", "Dehradun", "Delhi", "Dhanbad", "Goa", "Guwahati", "Gwalior", "Hyderabad",
+          "Indore", "Jaipur", "Jammu", "Jodhpur", "Kanpur", "Kochi", "Kolkata", "Kota", "Lucknow", "Ludhiana",
+          "Madurai", "Mangaluru", "Mumbai", "Mysuru", "Nagpur", "Nashik", "Noida", "Panaji", "Patiala", "Patna",
+          "Pune", "Raipur", "Rajkot", "Ranchi", "Shimla", "Surat", "Thane", "Udaipur", "Vadodara", "Varanasi",
+          "Vijayawada", "Visakhapatnam"
+        ];
+        window.api = {
+          calls: 0,
+          search: function (prefix) {
+            window.api.calls++;
+            var p = String(prefix).trim().toLowerCase();
+            var hits = CITIES.filter(function (c) { return c.toLowerCase().indexOf(p) === 0; }).slice(0, 5);
+            var calls = document.getElementById("calls");
+            if (calls) calls.textContent = "API calls: " + window.api.calls;
+            return new Promise(function (resolve) { setTimeout(function () { resolve(hits); }, 40); });
+          },
+        };
+      })();
+  - path: app.js
+    content: |
+      // Step 1: when the user types in #q, call api.search(text) and show each result as an <li> in #results.
+      //         An empty box shows no results (and doesn't call the API).
+      // Step 2: debounce: only search once the user has stopped typing for 150 ms.
+      // Step 3: cache: never ask the API for the same prefix twice.
+
+      const input = document.querySelector("#q");
+      const list = document.querySelector("#results");
+  - path: README.md
+    editable: false
+    content: |
+      # Typeahead lab
+
+      - `api.js` is the search API. Use `api.search(prefix)`, which returns a Promise.
+      - `api.calls` counts calls. The page shows it under the results.
+      - Write your code in `app.js`.
+ui:
+  layout: editor-preview
+steps:
+  - id: render
+    title: Show results as you type
+    instructions: |
+      In `app.js`, listen for the `input` event on `#q`. Search for the
+      trimmed text with `await api.search(text)` and render each city as an
+      `<li>` inside `#results`, replacing the previous results.
+
+      When the box is **empty**, clear `#results` and don't call the API.
+    checks:
+      - type: js.assert
+        title: Typing "pa" shows Panaji, Patiala and Patna
+        script: |
+          type("#q", "pa");
+          await sleep(400);
+          const items = $$("#results li").map((li) => li.textContent.trim());
+          return JSON.stringify(items) === JSON.stringify(["Panaji", "Patiala", "Patna"]) || "Expected Panaji, Patiala, Patna in #results, got: " + JSON.stringify(items);
+      - type: js.assert
+        title: Clearing the box clears the results
+        script: |
+          type("#q", "");
+          await sleep(400);
+          return $$("#results li").length === 0 || "An empty search box should show no results";
+    hints:
+      - "`input.addEventListener(\"input\", async () => { const text = input.value.trim(); ... })`"
+      - "Build items with `document.createElement(\"li\")`, set `textContent`, then `list.replaceChildren(...items)`."
+    solution:
+      app.js: |
+        const input = document.querySelector("#q");
+        const list = document.querySelector("#results");
+        const cache = new Map();
+        let timer = null;
+
+        function render(items) {
+          list.replaceChildren(...items.map((text) => {
+            const li = document.createElement("li");
+            li.textContent = text;
+            return li;
+          }));
+        }
+
+        async function lookup(q) {
+          if (!cache.has(q)) cache.set(q, await api.search(q));
+          // Ignore answers that arrive after the user typed something else.
+          if (input.value.trim().toLowerCase() === q) render(cache.get(q));
+        }
+
+        input.addEventListener("input", () => {
+          clearTimeout(timer);
+          const q = input.value.trim().toLowerCase();
+          if (!q) {
+            render([]);
+            return;
+          }
+          timer = setTimeout(() => lookup(q), 150);
+        });
+
+  - id: debounce
+    title: Debounce the keystrokes
+    instructions: |
+      Typing "delhi" fires five `input` events, so your code makes **five** API
+      calls, four of them for prefixes nobody wanted. At scale, that's 5× the
+      search cluster you need.
+
+      **Debounce**: on every keystroke, cancel the pending search
+      (`clearTimeout`) and schedule a new one 150 ms later (`setTimeout`).
+      Only the last keystroke in a burst triggers a search.
+    checks:
+      - type: js.assert
+        title: Typing d-e-l-h-i quickly makes exactly one API call
+        script: |
+          for (const t of ["d", "de", "del", "delh", "delhi"]) type("#q", t);
+          await sleep(450);
+          const items = $$("#results li").map((li) => li.textContent.trim());
+          if (api.calls !== 1) return "Expected 1 API call for one burst of typing, got " + api.calls;
+          return (items.length === 1 && items[0] === "Delhi") || "Expected Delhi in #results, got " + JSON.stringify(items);
+    hints:
+      - "Keep `let timer = null;` outside the listener."
+      - "Inside the listener: `clearTimeout(timer); timer = setTimeout(() => search(text), 150);`"
+    solution:
+      app.js: |
+        const input = document.querySelector("#q");
+        const list = document.querySelector("#results");
+        const cache = new Map();
+        let timer = null;
+
+        function render(items) {
+          list.replaceChildren(...items.map((text) => {
+            const li = document.createElement("li");
+            li.textContent = text;
+            return li;
+          }));
+        }
+
+        async function lookup(q) {
+          if (!cache.has(q)) cache.set(q, await api.search(q));
+          if (input.value.trim().toLowerCase() === q) render(cache.get(q));
+        }
+
+        input.addEventListener("input", () => {
+          clearTimeout(timer);
+          const q = input.value.trim().toLowerCase();
+          if (!q) {
+            render([]);
+            return;
+          }
+          timer = setTimeout(() => lookup(q), 150);
+        });
+
+  - id: cache
+    title: Cache every prefix
+    instructions: |
+      Users type, delete and retype. Popular prefixes ("mu", "ban") are asked
+      millions of times a day. Keep a `Map` from prefix to results and only
+      call the API on a cache **miss**. Compare prefixes in lower case so
+      "Pa" and "pa" share an entry.
+
+      Real typeahead systems do the same at every layer: the browser, the
+      CDN, and a per-prefix cache in front of the index.
+    checks:
+      - type: js.assert
+        title: Searching pa → pat → pa → PA costs only two API calls
+        script: |
+          type("#q", "pa"); await sleep(300);
+          type("#q", "pat"); await sleep(300);
+          type("#q", "pa"); await sleep(300);
+          type("#q", "PA"); await sleep(300);
+          const items = $$("#results li").map((li) => li.textContent.trim());
+          if (api.calls !== 2) return "Expected 2 API calls (pa and pat), got " + api.calls;
+          return items.length === 3 || "Expected the 3 cached results for pa, got " + JSON.stringify(items);
+    hints:
+      - "`const cache = new Map();` then `if (!cache.has(q)) cache.set(q, await api.search(q));`"
+      - "Lower-case the key: `const q = input.value.trim().toLowerCase();`"
+    solution:
+      app.js: |
+        const input = document.querySelector("#q");
+        const list = document.querySelector("#results");
+        const cache = new Map();
+        let timer = null;
+
+        function render(items) {
+          list.replaceChildren(...items.map((text) => {
+            const li = document.createElement("li");
+            li.textContent = text;
+            return li;
+          }));
+        }
+
+        async function lookup(q) {
+          if (!cache.has(q)) cache.set(q, await api.search(q));
+          if (input.value.trim().toLowerCase() === q) render(cache.get(q));
+        }
+
+        input.addEventListener("input", () => {
+          clearTimeout(timer);
+          const q = input.value.trim().toLowerCase();
+          if (!q) {
+            render([]);
+            return;
+          }
+          timer = setTimeout(() => lookup(q), 150);
+        });

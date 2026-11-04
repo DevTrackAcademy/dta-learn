@@ -47,7 +47,12 @@ function videoProvider(url: string): "youtube" | "vimeo" | "bunny" | "file" {
 }
 
 export function article(file: string): Block[] {
-  const lines = readFileSync(join(ARTICLES_DIR, file), "utf8").split(/\r?\n/);
+  return loadArticle(ARTICLES_DIR, file);
+}
+
+/** Same as article(), for any folder of article .md files (other courses reuse this loader). */
+export function loadArticle(dir: string, file: string): Block[] {
+  const lines = readFileSync(join(dir, file), "utf8").split(/\r?\n/);
   const blocks: Block[] = [];
   let buf: string[] = [];
   let inFence = false;

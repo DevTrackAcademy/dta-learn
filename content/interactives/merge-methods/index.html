@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="dta-kit.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="dk-stage">
+      <div class="dk-row head">
+        <p class="dk-eyebrow" id="count"></p>
+        <span class="dk-chip">PR #42 · add-login → main</span>
+      </div>
+      <div class="dk-card dk-sunk"><p class="dk-eyebrow">The team's rule</p><p id="rule" class="rule"></p></div>
+
+      <div class="graph">
+        <div class="lane"><span class="lane-name">main</span><ol id="main" class="commits"></ol></div>
+        <div class="lane"><span class="lane-name">add-login</span><ol id="feature" class="commits"></ol></div>
+      </div>
+
+      <div class="merge-box">
+        <p class="dk-eyebrow">Merge pull request ▾</p>
+        <div class="dk-row" id="methods"></div>
+      </div>
+
+      <div class="after" id="after" hidden>
+        <p class="dk-eyebrow" id="after-title">main after merging</p>
+        <ol id="result" class="commits"></ol>
+      </div>
+      <p id="why" class="why" aria-live="polite"></p>
+      <div class="dk-row">
+        <button id="again" class="dk-btn dk-ghost" hidden>Try another button</button>
+        <button id="next" class="dk-btn dk-primary" hidden>Next rule →</button>
+      </div>
+    </main>
+    <script src="dta-kit.js"></script>
+    <script type="module" src="script.js"></script>
+  </body>
+</html>

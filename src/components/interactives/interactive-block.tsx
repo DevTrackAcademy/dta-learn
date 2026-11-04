@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 import { Sparkles } from "lucide-react";
 import type { BlockData } from "@/lib/blocks/schema";
+import { InteractiveFrame } from "./interactive-frame";
 
 type Props = BlockData<"interactive"> & {
   /** Studio previews a specific version or unsaved code instead of the current version. */
@@ -43,7 +44,7 @@ export function InteractiveBlock(props: Props) {
         </p>
       )}
       <div className="relative w-full overflow-hidden rounded-2xl border-4 border-ink bg-white shadow-brut-sm" style={frame}>
-        <Frame
+        <InteractiveFrame
           src={props.srcDoc === undefined ? props.src ?? `/embed/interactives/${props.interactive_id}` : undefined}
           srcDoc={props.srcDoc}
           props={props.props}
@@ -53,43 +54,5 @@ export function InteractiveBlock(props: Props) {
       </div>
       {props.caption && <figcaption className="text-center text-sm text-ink/60">{props.caption}</figcaption>}
     </figure>
-  );
-}
-
-function Frame({ src, srcDoc, props, title, sized }: { src?: string; srcDoc?: string; props: Record<string, unknown>; title?: string; sized: boolean }) {
-  const ref = useRef<HTMLIFrameElement>(null);
-  const [height, setHeight] = useState(360);
-  const propsRef = useRef(props);
-
-  useEffect(() => {
-    propsRef.current = props;
-    // Studio edits props live; push them to an already-running animation.
-    ref.current?.contentWindow?.postMessage({ type: "dta:props", props }, "*");
-  }, [props]);
-
-  useEffect(() => {
-    // The frame's origin is opaque ("null"), so messages are matched by source window.
-    const onMessage = (e: MessageEvent) => {
-      const win = ref.current?.contentWindow;
-      if (!win || e.source !== win || typeof e.data !== "object" || !e.data) return;
-      if (e.data.type === "dta:ready") win.postMessage({ type: "dta:props", props: propsRef.current }, "*");
-      if (e.data.type === "dta:resize" && typeof e.data.height === "number") setHeight(Math.min(2000, Math.max(80, Math.ceil(e.data.height))));
-    };
-    window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
-  }, []);
-
-  return (
-    <iframe
-      ref={ref}
-      src={src}
-      srcDoc={srcDoc}
-      title={title ?? "Interactive animation"}
-      sandbox="allow-scripts allow-pointer-lock"
-      allow="fullscreen"
-      loading="lazy"
-      className={sized ? "absolute inset-0 h-full w-full" : "block w-full"}
-      style={sized ? undefined : { height }}
-    />
   );
 }

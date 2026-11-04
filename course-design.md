@@ -706,6 +706,45 @@ In Markdown articles ([load-article.ts](content/github-foundations/load-article.
 
 **Demo animations:** `npm run seed` loads the examples in [content/interactives/](content/interactives/) (`tcp-handshake` uses Tailwind, `git-branch-graph` uses `motion`). Each folder holds an `interactive.json` (title, description, packages, tailwind, default_props, default_aspect) and the page files. This is optional sample data; real animations are made in Studio.
 
+### 8.6 Interactive sessions
+
+An **interactive session** is a fourth kind of course item (`items.kind = 'session'`), next to articles, labs and quizzes. It is a step-by-step, hands-on lesson made of **scenes**. The scene decides what the experience is; the platform supplies the stage, progress, feedback, hints, saving, completion and the summary.
+
+**Turning it on:** run [20261104000000_interactive_sessions.sql](supabase/migrations/20261104000000_interactive_sessions.sql), then Studio → Settings → **Interactive sessions** → *Let instructors add interactive sessions*. The switch only controls the Studio menu; sessions that already exist always show to learners.
+
+**Scenes**
+
+| Type | What it is | Finishes when |
+| --- | --- | --- |
+| Hands-on (`interactive`) | An animation from Studio → Animations on a large stage (`stage` or `split` layout) | The animation calls `DTA.session.complete()`, or (setting) on its first correct attempt |
+| Explain (`explain`) | Article blocks (no file downloads) | It is opened |
+| Quick check (`check`) | One question (single, multiple, typed), graded on the server | Answered correctly |
+
+Every scene has a prompt, optional **hints** (revealed one at a time), a **concept** tag (groups results on the completion screen), a **takeaway** and a **feedback table**: outcome key → tone, Markdown and a hint. Check scenes use `correct`, `incorrect` and `opt:<id>` keys; answer keys and per-option feedback never reach the browser.
+
+**Writing a scene animation (bridge v2).** Tick *Start from the interactive-session starter* when creating an animation. Inside a session:
+
+```js
+DTA.session.attempt({ outcome: "too-short", correct: false }); // the player shows your feedback for "too-short"
+DTA.session.complete();                                        // unlocks Continue
+DTA.session.progress(0.5);                                     // fills the scene's progress segment
+DTA.session.save({ any: "json" });                             // resume state (≤ 16 KB)
+DTA.session.onInit((s) => restore(s.state));                   // runs once the player sends saved state
+DTA.session.onHint((index, text) => highlightSomething());
+```
+
+Outside a session (in an article) these calls do nothing, so one animation works in both places. Sessions load animations with `?bridge=2` (served under `v<n>-b2/`) so a copy cached before bridge v2 is never reused; article URLs are unchanged.
+
+**The kit (optional):** link `dta-kit.css` / `dta-kit.js` in a Studio-written animation (they're inlined automatically) or `/embed/kit/v1/dta-kit.{css,js}` from an uploaded build. `window.DTAKit` gives design tokens, `celebrate / shake / pulse / highlight`, `announce`, `dragToZones`, `sortable`, `slider`, `choices` and `stepper`, all keyboard-accessible and reduced-motion aware. It's a library, not a template.
+
+**Progress and trust:** per-scene state lives in `session_progress`; completion goes through `completeItem()` like every other item, so course progress and certificates are unchanged. Evidence is `client` when a hands-on scene must be finished (same as terminal labs) and `server` when only checks/explain scenes are required. The score is informational (first-try, no-hint scenes).
+
+**Studio:** the session editor has a live preview that records nothing and an **outcome log** that lists every `DTA.session` call and offers to add feedback for outcomes that have none. Below the editor, **Insights** show per-scene reach, completion, attempts, first-try rate, hint use and the most common wrong outcomes. An animation used by a session can't be deleted.
+
+**Content as code:** `kind: "session"` items in a seed course (see [content/git-by-doing/course.ts](content/git-by-doing/course.ts)); `interactive_id` may be an animation slug. Demo animations: `staging-sorter`, `ff-or-merge`, `flow-order`, plus the GitHub Foundations practice animations `undo-picker`, `conflict-resolver`, `remote-sync`, `merge-methods` and two reusable, props-driven ones: **`scenario-picker`** (situations → pick the best option; `ranked: true` reports `too-much` / `too-little`) and **`match-zones`** (drag items onto targets, or into the blanks of a code file with `mode: "code"`). See their `interactive.json` for the props and outcome keys.
+
+`npm run seed -- --sync-sessions` adds or updates session items in courses that already exist (matched by section and title) without recreating the course, so enrollments and progress are untouched.
+
 ### 8.5 Where to read more
 
 - [README.md](README.md): setup for Supabase, S3, Judge0, CheerpX, Amplify, Razorpay and the AI tutor

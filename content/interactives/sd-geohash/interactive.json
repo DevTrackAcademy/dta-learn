@@ -1,0 +1,5 @@
+{
+  "title": "Grid cells for nearby search",
+  "description": "A city cut into 2.5 km cells with 140 riders. Compare scanning every rider, searching only the restaurant's cell (misses riders across the border), and searching the cell plus its 8 neighbours. Click the map to move the restaurant. Props: { mode: \"all\" | \"one\" | \"nine\" }.",
+  "default_props": { "mode": "one" }
+}

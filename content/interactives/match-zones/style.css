@@ -1,0 +1,13 @@
+.pool { min-height: 0; background: var(--dk-white); border-style: solid; border-color: color-mix(in srgb, var(--dk-ink) 25%, transparent); }
+.cards { display: grid; gap: 0.6rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+.cards .dk-zone { min-height: 5.5rem; }
+.cards .dk-zone-label { text-transform: none; letter-spacing: 0; font-family: var(--dk-font); font-size: 0.85rem; font-weight: 600; line-height: 1.35; }
+.code { margin: 0; padding: 0.9rem 1rem; border: 3px solid var(--dk-ink); border-radius: 14px; background: var(--dk-ink); color: var(--dk-paper); font-family: var(--dk-mono); font-size: 0.85rem; line-height: 2.4; overflow-x: auto; white-space: pre; }
+.code .comment { color: #8f96c8; }
+.slot { display: inline-flex; align-items: center; vertical-align: middle; min-width: 7.5rem; min-height: 2rem; margin: 0 0.15rem; padding: 0.1rem 0.2rem; border: 2px dashed #ffc93c; border-radius: 8px; background: rgba(255, 255, 255, 0.07); white-space: normal; }
+.slot.dk-over { background: rgba(255, 201, 60, 0.35); transform: none; }
+.code .dk-token { font-family: var(--dk-mono); font-size: 0.78rem; padding: 0.15rem 0.5rem; box-shadow: none; border-width: 2px; color: var(--dk-ink); }
+.pool .dk-token { font-family: inherit; }
+.mono-items .dk-token { font-family: var(--dk-mono); font-size: 0.8rem; }
+.status { font-size: 0.85rem; }
+.tip { margin: 0; font-size: 0.72rem; opacity: 0.6; }

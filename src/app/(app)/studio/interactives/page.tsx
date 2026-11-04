@@ -41,6 +41,11 @@ export default async function StudioInteractives() {
               </label>
               <input id={`new-${k.kind}`} name="title" placeholder="Title" className="input-brut input-sm" />
               <p className="text-xs text-ink/60">{k.hint}</p>
+              {k.kind === "code" && (
+                <label className="flex items-center gap-2 pt-1 text-xs font-semibold">
+                  <input type="checkbox" name="starter" value="session" className="accent-[#1B1F3B]" /> Start from the interactive-session starter
+                </label>
+              )}
             </div>
             <button type="submit" className="btn btn-primary btn-sm"><Plus className="size-4" /> Create</button>
           </form>

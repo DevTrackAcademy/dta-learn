@@ -6,14 +6,33 @@
  */
 import type { Block } from "../src/lib/blocks/schema";
 import { githubFoundations } from "./github-foundations/course";
+import { gitByDoing } from "./git-by-doing/course";
+import { systemDesignFoundations } from "./system-design/foundations/course";
+import { systemDesignAdvanced } from "./system-design/advanced/course";
 
 export type SeedQuestion =
   | { type: "single" | "multiple"; prompt: string; code?: string; codeLanguage?: string; options: string[]; correct: number[]; explanation?: string }
   | { type: "text" | "code_output"; prompt: string; code?: string; codeLanguage?: string; accepted: string[]; caseSensitive?: boolean; explanation?: string };
 
+/**
+ * A scene of an interactive session (see src/lib/sessions/schema.ts). `interactive_id`
+ * may be an animation slug; explain-scene blocks are written like article blocks.
+ */
+export type SeedScene = { id: string; type: "interactive" | "explain" | "check"; [key: string]: unknown };
+
 export type SeedItem =
   | { kind: "article"; title: string; summary?: string; preview?: boolean; minutes?: number; blocks: Omit<Block, "id" | "v">[] }
   | { kind: "lab"; title: string; summary?: string; preview?: boolean; minutes?: number; lab: string; required?: boolean }
+  | {
+      kind: "session";
+      title: string;
+      summary?: string;
+      preview?: boolean;
+      minutes?: number;
+      required?: boolean;
+      settings?: { allowSkip?: boolean; completion?: "required_scenes" | "all_scenes"; celebrate?: boolean };
+      scenes: SeedScene[];
+    }
   | {
       kind: "quiz";
       title: string;
@@ -380,4 +399,7 @@ In web labs the editor shows every file of the project on the left. Edit any of 
     ],
   },
   githubFoundations,
+  gitByDoing,
+  systemDesignFoundations,
+  systemDesignAdvanced,
 ];

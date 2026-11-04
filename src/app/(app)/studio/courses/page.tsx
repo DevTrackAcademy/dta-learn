@@ -52,7 +52,7 @@ export default async function StudioCourses() {
                     <p className="font-mono text-[11px] text-ink/50">/{c.slug}</p>
                   </td>
                   <td className="hidden px-4 py-3 font-mono text-xs md:table-cell">
-                    {c.itemCounts.article}A · {c.itemCounts.lab}L · {c.itemCounts.quiz}Q
+                    {c.itemCounts.article}A · {c.itemCounts.lab}L · {c.itemCounts.quiz}Q{c.itemCounts.session ? ` · ${c.itemCounts.session}S` : ""}
                   </td>
                   <td className="px-4 py-3"><Chip tone={STATUS_TONE[c.status]}>{c.status}</Chip></td>
                   <td className="hidden px-4 py-3 md:table-cell">{c.is_free ? "Free" : formatPrice(c.price_paise)}</td>

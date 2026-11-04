@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="dta-kit.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="dk-stage">
+      <div class="dk-row head">
+        <p class="dk-eyebrow" id="count"></p>
+        <span class="dk-chip">git log --oneline · git status</span>
+      </div>
+      <div class="dk-card dk-sunk"><p id="story" class="story"></p></div>
+
+      <div class="repo">
+        <div class="lane-head"><span class="dk-eyebrow">Commits on main</span><span class="legend"><i class="pushed-dot"></i> already pushed (teammates have it)</span></div>
+        <ol id="commits" class="commits"></ol>
+        <div class="areas">
+          <div class="area"><p class="dk-eyebrow">Working directory</p><div id="working" class="files"></div></div>
+          <div class="area"><p class="dk-eyebrow">Staging area</p><div id="staged" class="files"></div></div>
+        </div>
+        <p id="alert" class="alert" hidden></p>
+      </div>
+
+      <div class="cmds" id="cmds" role="group" aria-label="Commands"></div>
+      <p id="result" class="result" aria-live="polite"></p>
+      <div class="dk-row">
+        <button id="again" class="dk-btn dk-ghost" hidden>Reset this situation</button>
+        <button id="next" class="dk-btn dk-primary" hidden>Next situation →</button>
+      </div>
+    </main>
+    <script src="dta-kit.js"></script>
+    <script type="module" src="script.js"></script>
+  </body>
+</html>

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="dta-kit.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="dk-stage">
+      <div class="dk-row head">
+        <p class="dk-eyebrow">A queue absorbs a spike</p>
+        <span class="dk-chip dk-mono" id="clock">t = 0 s</span>
+      </div>
+
+      <div class="goal dk-card dk-sunk" id="goal" hidden>
+        <p class="dk-eyebrow">Your goal</p>
+        <p id="goal-text"></p>
+      </div>
+
+      <div class="controls">
+        <label class="dk-slider">
+          <span>Workers <output id="workers-out"></output></span>
+          <input id="workers" type="range" min="1" max="10" step="1" />
+        </label>
+        <div class="toggles">
+          <label class="dk-chip toggle"><input type="checkbox" id="poison" /> a poison message is in the queue</label>
+          <label class="dk-chip toggle"><input type="checkbox" id="dlq" /> dead-letter queue after 3 tries</label>
+        </div>
+      </div>
+
+      <div class="pipe">
+        <div class="box prod">Orders<br /><small>10 msg/s</small></div>
+        <div class="queue" aria-label="queue depth over time"><div class="chart" id="chart"></div><span class="depth" id="depth">0</span></div>
+        <div class="box workers" id="worker-box"></div>
+      </div>
+
+      <div class="stats">
+        <div><span class="k">Waiting in queue</span><span class="v" id="q">0</span></div>
+        <div><span class="k">Oldest message</span><span class="v" id="age">0 s</span></div>
+        <div><span class="k">Processed</span><span class="v" id="done">0</span></div>
+        <div><span class="k">Dead-lettered</span><span class="v" id="dl">0</span></div>
+      </div>
+      <p class="note" id="note"></p>
+
+      <div class="dk-row">
+        <button class="dk-btn dk-primary" id="run">Run 90 seconds</button>
+        <button class="dk-btn" id="spike" hidden>Dinner rush: +600 orders</button>
+        <button class="dk-btn dk-ghost" id="reset">Reset</button>
+      </div>
+      <p class="verdict" id="verdict" aria-live="polite"></p>
+    </main>
+    <script src="dta-kit.js"></script>
+    <script src="script.js"></script>
+  </body>
+</html>

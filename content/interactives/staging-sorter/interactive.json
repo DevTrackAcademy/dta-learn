@@ -1,0 +1,5 @@
+{
+  "title": "Staging area sorter",
+  "description": "Drag files between the working directory and the staging area, then commit only the fix. Session outcomes: correct, nothing-staged, staged-scratch, missing-test, missing-fix. Uses the session kit.",
+  "default_props": {}
+}

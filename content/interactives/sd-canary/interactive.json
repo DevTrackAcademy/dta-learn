@@ -1,0 +1,5 @@
+{
+  "title": "Canary deploys",
+  "description": "Ship a release to 2,000,000 users all at once or as a canary (1% → 10% → 50% → 100%). Make the release buggy and turn automatic rollback on or off, then compare how many users hit the bug. Props: { strategy: \"canary\" | \"bigbang\", bad, auto }.",
+  "default_props": { "strategy": "canary", "bad": true, "auto": false }
+}

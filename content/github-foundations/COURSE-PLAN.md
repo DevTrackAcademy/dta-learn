@@ -13,6 +13,7 @@
 | Videos | **12** | Embedded at the top of an article as a `video` block (the platform has no separate video item type) |
 | Labs | **8** | 7 terminal labs (required) + 1 web lab (bonus, `required: false`) |
 | Quizzes | **11** | 10 section quizzes (4–7 questions) + a 30-question mock exam. 85 questions total |
+| Interactive sessions | **8** | One optional hands-on practice per section 2–9, just before the quiz (`sessions.ts`) |
 
 **Verification:** quizzes are server-verified; labs are client-verified. The certificate requires all 7 terminal labs, all quizzes and all articles.
 
@@ -104,6 +105,23 @@ Legend: 🎬 video · 📄 article · 🧪 lab · ❓ quiz · ⭐ free preview. 
 2. 📄 Exam preparation guide (`21-exam-survival.md`)
 3. 🧪 Capstone: Fix a bug with the GitHub Flow (`gh-found-capstone-github-flow`)
 4. ❓ Mock exam: GitHub Foundations (30 Q, pass mark 75%)
+
+## Interactive practice sessions
+
+Optional (`required: false`), so they don't change completion or the certificate rule. Each sits just before its section quiz. Content lives in [`sessions.ts`](sessions.ts); the animations are in `content/interactives/`. Deploy to an existing database with `npm run seed -- --sync-sessions` (adds or updates only these items; never use `--force` on a live course).
+
+| Section | Session | Scenes (animation) |
+| --- | --- | --- |
+| 2 | Practice: stage, commit and undo | Commit only the fix (`staging-sorter`) · Pick the right undo (`undo-picker`) · check: `git diff --staged` |
+| 3 | Practice: merges and conflicts | Fast-forward or merge commit? (`ff-or-merge`) · Resolve the conflict (`conflict-resolver`) · check: different lines merge cleanly |
+| 4 | Practice: in sync with GitHub | Fetch, pull or push? (`remote-sync`) · GitHub Flow order (`flow-order`) · Clone, fork or template? (`scenario-picker`) |
+| 5 | Practice: what goes where in a repository | Match files to jobs (`match-zones`) · CODEOWNERS last match wins (`scenario-picker`) · check: no LICENSE |
+| 6 | Practice: pull requests | Merge, squash or rebase? (`merge-methods`) · Does the issue close? (`scenario-picker`) · check: review types |
+| 7 | Practice: Actions and dev environments | Build a CI workflow (`match-zones`, code mode) · github.dev / Codespaces / dev container / dotfiles (`scenario-picker`) · check: jobs run in parallel |
+| 8 | Practice: plan with GitHub Projects | Table, board or roadmap? · Label, milestone, assignee or iteration? (`scenario-picker`) · check: built-in workflows |
+| 9 | Practice: least privilege and protection | Lowest role that works (`scenario-picker`, ranked) · Match security features (`match-zones`) · check: Enterprise Managed Users |
+
+`scenario-picker` and `match-zones` are reusable: the whole scenario is in the scene's `props`, so new practice scenes need no new code.
 
 ## Labs
 

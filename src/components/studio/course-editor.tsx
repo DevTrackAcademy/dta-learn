@@ -159,7 +159,18 @@ export function CourseStatusBar({ course }: { course: Course }) {
   );
 }
 
-export function OutlineEditor({ courseId, outline, labTitles }: { courseId: string; outline: SectionWithItems[]; labTitles: Record<string, { title: string; runtime: "terminal" | "compile" }> }) {
+export function OutlineEditor({
+  courseId,
+  outline,
+  labTitles,
+  sessionsEnabled = false,
+}: {
+  courseId: string;
+  outline: SectionWithItems[];
+  labTitles: Record<string, { title: string; runtime: "terminal" | "compile" }>;
+  /** Studio → Settings → Interactive sessions. */
+  sessionsEnabled?: boolean;
+}) {
   const { run, pending, error } = useAction();
   const [newSection, setNewSection] = useState("");
 
@@ -167,7 +178,7 @@ export function OutlineEditor({ courseId, outline, labTitles }: { courseId: stri
     <div className="space-y-5">
       {error && <Alert tone="danger">{error}</Alert>}
       {outline.map((section, si) => (
-        <SectionCard key={section.id} section={section} index={si} total={outline.length} run={run} pending={pending} labTitles={labTitles} sections={outline} />
+        <SectionCard key={section.id} section={section} index={si} total={outline.length} run={run} pending={pending} labTitles={labTitles} sections={outline} sessionsEnabled={sessionsEnabled} />
       ))}
       <form
         className="flex gap-3 rounded-3xl border-4 border-dashed border-ink/40 p-4"
@@ -195,7 +206,9 @@ function SectionCard({
   pending,
   labTitles,
   sections,
+  sessionsEnabled,
 }: {
+  sessionsEnabled: boolean;
   section: SectionWithItems;
   index: number;
   total: number;
@@ -306,6 +319,7 @@ function SectionCard({
           <option value="article">Article</option>
           <option value="lab">Lab</option>
           <option value="quiz">Quiz</option>
+          {sessionsEnabled && <option value="session">Interactive session</option>}
         </select>
         <input value={itemTitle} onChange={(e) => setItemTitle(e.target.value)} placeholder="Title" className="input-brut input-sm min-w-0 flex-1" aria-label="Item title" />
         <button type="submit" className="btn btn-secondary btn-sm" disabled={pending}>

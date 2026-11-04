@@ -1,0 +1,5 @@
+{
+  "title": "Fetch, pull or push?",
+  "description": "Your computer and GitHub side by side. Four goals; the learner runs git fetch, git pull, git push or git push --force and watches commits move (or get rejected, or get deleted by a force push). Session outcomes: correct, pull-not-fetch, fetch-not-pull, wrong-direction, push-rejected, force-deleted-work. Uses the session kit.",
+  "default_props": {}
+}

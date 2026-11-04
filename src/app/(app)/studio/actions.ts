@@ -12,13 +12,15 @@ import { estimateReadingMinutes, parseBlocks } from "@/lib/blocks/schema";
 import { COMPILE_LAB_TEMPLATE, TERMINAL_LAB_TEMPLATE, WEB_LAB_TEMPLATE, parseLabYaml, type LabSpec } from "@/lib/labs/spec";
 import { CHALLENGE_GENERATORS } from "@/lib/labs/challenges";
 import { getCompiler } from "@/lib/compile/provider";
-import { StudioError, articlesUsingInteractive, assertCourseEditor, assertInteractiveEditor, assertLabEditor, courseIdForItem, courseIdForSection, uniqueSlug } from "@/lib/studio";
+import { StudioError, articlesUsingInteractive, assertCourseEditor, assertInteractiveEditor, assertLabEditor, courseIdForItem, courseIdForSection, sessionsUsingInteractive, uniqueSlug } from "@/lib/studio";
+import { emptyScene, parseScenes, sessionSettingsSchema } from "@/lib/sessions/schema";
+import { SESSION_STARTER_FILES } from "@/lib/interactives/session-starter";
 import { BUNDLE_LIMITS, STARTER_FILES, aspectSchema, bundleContentType, codeFilesSchema, filePathSchema, packagesSchema, propsSchema } from "@/lib/interactives/document";
 import { deletePrefix, presignUpload } from "@/lib/s3";
 import { slugify } from "@/lib/utils";
 import { razorpay } from "@/lib/billing/razorpay";
 import { serverEnv } from "@/lib/env";
-import { saveAppSetting } from "@/lib/settings";
+import { getSessionsSettings, saveAppSetting } from "@/lib/settings";
 import type { InteractiveVersion, ItemKind } from "@/lib/types";
 
 export type ActionResult<T = void> = { ok: true; data?: T } | { ok: false; error: string; errors?: string[] };
@@ -214,9 +216,10 @@ export async function addItem(sectionId: string, kind: ItemKind, title: string):
     const viewer = await requireStaff();
     const courseId = await courseIdForSection(sectionId);
     await assertCourseEditor(viewer, courseId);
+    if (kind === "session" && !(await getSessionsSettings()).enabled) throw new StudioError("Interactive sessions are switched off. An admin can turn them on in Studio → Settings.");
     const admin = createAdminClient();
     const { data: last } = await admin.from("items").select("position").eq("section_id", sectionId).order("position", { ascending: false }).limit(1).maybeSingle<{ position: number }>();
-    const defaultTitle = kind === "article" ? "New article" : kind === "quiz" ? "Quick check" : "Hands-on lab";
+    const defaultTitle = kind === "article" ? "New article" : kind === "quiz" ? "Quick check" : kind === "session" ? "Interactive session" : "Hands-on lab";
     const { data: item, error } = await admin
       .from("items")
       .insert({ course_id: courseId, section_id: sectionId, kind, title: title.trim() || defaultTitle, position: (last?.position ?? -1) + 1 })
@@ -225,6 +228,14 @@ export async function addItem(sectionId: string, kind: ItemKind, title: string):
     if (error || !item) throw new StudioError(error?.message ?? "Could not add item");
     if (kind === "article") await admin.from("articles").insert({ item_id: item.id, blocks: [{ id: "intro", type: "markdown", v: 1, data: { md: "Write your article here." } }] });
     if (kind === "quiz") await admin.from("quizzes").insert({ item_id: item.id });
+    if (kind === "session") {
+      const intro = emptyScene("explain", "intro");
+      const { error: sessionError } = await admin.from("sessions").insert({ item_id: item.id, scenes: [intro], settings: sessionSettingsSchema.parse({}) });
+      if (sessionError) {
+        await admin.from("items").delete().eq("id", item.id);
+        throw new StudioError(`Could not create the session (${sessionError.message}). Has the interactive sessions migration been run?`);
+      }
+    }
     await audit({ actorId: viewer.user.id, action: "item.create", resourceType: "item", resourceId: item.id, after: { kind, sectionId } });
     revalidateCourse(courseId);
     return { id: item.id };
@@ -300,6 +311,43 @@ export async function saveArticle(itemId: string, blocks: unknown): Promise<Acti
     await admin.from("items").update({ estimated_minutes: readingMinutes }).eq("id", itemId).is("estimated_minutes", null);
     revalidateCourse(courseId);
     return { readingMinutes };
+  });
+}
+
+// ═══ Interactive sessions ═══════════════════════════════════════════════════
+export async function saveSession(itemId: string, input: { scenes: unknown; settings: unknown }): Promise<ActionResult<{ scenes: number }>> {
+  return guard(async () => {
+    const viewer = await requireStaff();
+    const courseId = await courseIdForItem(itemId);
+    await assertCourseEditor(viewer, courseId);
+    const admin = createAdminClient();
+    const { data: item } = await admin.from("items").select("kind").eq("id", itemId).single<{ kind: ItemKind }>();
+    if (item?.kind !== "session") throw new StudioError("This item isn't an interactive session");
+    const { scenes, errors } = parseScenes(input.scenes);
+    if (errors.length) throw new StudioError(errors.join("; "));
+    const settings = sessionSettingsSchema.parse(input.settings ?? {});
+    const ids = [...new Set(scenes.flatMap((s) => (s.type === "interactive" ? [s.interactive_id] : [])))];
+    if (ids.length) {
+      const { data: found } = await admin.from("interactives").select("id, current_version_id").in("id", ids);
+      const ok = new Set(((found ?? []) as { id: string; current_version_id: string | null }[]).filter((f) => f.current_version_id).map((f) => f.id));
+      const missing = scenes.filter((s) => s.type === "interactive" && !ok.has(s.interactive_id));
+      if (missing.length) throw new StudioError(`Pick a published animation for: ${missing.map((s) => s.title || s.id).join(", ")}`);
+    }
+    const { error } = await admin.from("sessions").upsert({ item_id: itemId, scenes, settings });
+    if (error) throw new StudioError(error.message);
+    await audit({ actorId: viewer.user.id, action: "session.save", resourceType: "item", resourceId: itemId, after: { scenes: scenes.length } });
+    revalidateCourse(courseId);
+    return { scenes: scenes.length };
+  });
+}
+
+export async function updateSessionsSettings(input: { enabled: boolean }): Promise<ActionResult> {
+  return guard(async () => {
+    const viewer = await requireAdmin();
+    const clean = z.object({ enabled: z.boolean() }).parse(input);
+    await saveAppSetting("sessions", clean, viewer.user.id);
+    await audit({ actorId: viewer.user.id, action: "sessions.settings", resourceType: "app_settings", resourceId: "sessions", after: clean });
+    revalidatePath("/studio", "layout");
   });
 }
 
@@ -564,7 +612,7 @@ export async function createInteractive(formData: FormData): Promise<void> {
   if (kind === "code") {
     await insertInteractiveVersion(data.id, viewer.user.id, {
       entry: "index.html",
-      files: STARTER_FILES,
+      files: formData.get("starter") === "session" ? SESSION_STARTER_FILES : STARTER_FILES,
       packages: {},
       tailwind: false,
       storage_prefix: null,
@@ -712,6 +760,10 @@ export async function deleteInteractive(interactiveId: string): Promise<ActionRe
     const usedBy = await articlesUsingInteractive(interactiveId);
     if (usedBy.length) {
       throw new StudioError(`Still used in ${usedBy.length} article${usedBy.length === 1 ? "" : "s"}: ${usedBy.map((u) => u.title).join(", ")}. Remove those blocks first.`);
+    }
+    const usedBySessions = await sessionsUsingInteractive(interactiveId);
+    if (usedBySessions.length) {
+      throw new StudioError(`Still used in ${usedBySessions.length} interactive session${usedBySessions.length === 1 ? "" : "s"}: ${usedBySessions.map((u) => u.title).join(", ")}. Remove those scenes first.`);
     }
     if (interactive.kind === "bundle" && serverEnv.s3Configured()) await deletePrefix(`interactives/${interactiveId}/`);
     const { error } = await createAdminClient().from("interactives").delete().eq("id", interactiveId);

@@ -1,0 +1,247 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: sd2-consistent-hashing
+  title: Build a consistent-hash ring
+  description: |
+    Route keys to cache or shard nodes with a hash ring, add virtual nodes to
+    even out the load, then measure for yourself how many keys move when a
+    node joins: modulo hashing against the ring.
+  tags: [system-design, partitioning, consistent-hashing, python]
+  difficulty: intermediate
+  estimatedMinutes: 30
+runtime:
+  type: compile
+  language: python3
+  limits: { cpuSeconds: 4, wallSeconds: 8, memoryMiB: 128 }
+files:
+  - path: main.py
+    main: true
+    content: |
+      import bisect
+      import hashlib
+      import sys
+
+
+      def h(text):
+          """A stable 32-bit hash (Python's built-in hash() changes between runs)."""
+          return int(hashlib.md5(text.encode()).hexdigest()[:8], 16)
+
+
+      class Ring:
+          def __init__(self, vnodes=1):
+              self.vnodes = vnodes
+              self.points = []    # sorted hash positions on the ring
+              self.owner = {}     # position -> node name
+
+          def add(self, node):
+              """Steps 1-2. Place the node at h(f"{node}#{i}") for i in range(self.vnodes).
+              Keep self.points sorted (bisect.insort)."""
+              # TODO
+              pass
+
+          def remove(self, node):
+              """Step 1. Take all of the node's points off the ring."""
+              # TODO
+              pass
+
+          def lookup(self, key):
+              """Step 1. The owner of the first point CLOCKWISE from h(key): the first position >= h(key),
+              wrapping around to the first point on the ring if there is none."""
+              # TODO
+              return None
+
+
+      def moved_modulo(n, keys):
+          """Step 3. Percent of keys whose node changes when a cluster using h(key) % n grows to n + 1."""
+          # TODO
+          return 0.0
+
+
+      def moved_ring(n, keys, vnodes):
+          """Step 3. Percent of keys whose node changes when a ring of nodes n0..n{n-1} gains node n{n}."""
+          # TODO
+          return 0.0
+
+
+      # ── Input/output is done for you ──
+      # ring <vnodes> | add <node> | remove <node> | lookup <key> | load <count>  | moved <n> <keys> <vnodes>
+      ring = Ring()
+      for line in sys.stdin:
+          p = line.split()
+          if not p:
+              continue
+          if p[0] == "ring":
+              ring = Ring(int(p[1]))
+          elif p[0] == "add":
+              ring.add(p[1])
+          elif p[0] == "remove":
+              ring.remove(p[1])
+          elif p[0] == "lookup":
+              print(f"{p[1]} -> {ring.lookup(p[1])}")
+          elif p[0] == "load":
+              counts = {}
+              for i in range(int(p[1])):
+                  node = ring.lookup(f"key{i}")
+                  counts[node] = counts.get(node, 0) + 1
+              print(" ".join(f"{k}={counts[k]}" for k in sorted(counts, key=str)))
+          elif p[0] == "moved":
+              n, count, vnodes = int(p[1]), int(p[2]), int(p[3])
+              keys = [f"user:{i}" for i in range(count)]
+              print(f"modulo={moved_modulo(n, keys):.1f}% ring={moved_ring(n, keys, vnodes):.1f}%")
+ui:
+  layout: editor-output
+steps:
+  - id: ring
+    title: Place nodes and look up keys
+    instructions: |
+      Hash every node to a position on a circle of 2³² points. A key belongs
+      to the **first node clockwise** from the key's own hash. When a node
+      leaves, only its keys move, to the next node along.
+
+      Fill in `add`, `remove` and `lookup` (with `vnodes = 1`, a node's only
+      point is `h("A#0")`).
+
+      - `bisect.insort(self.points, pos)` keeps the list sorted.
+      - `bisect.bisect_left(self.points, h(key))` finds the first point at
+        or after the key. If that index equals `len(self.points)`, wrap to 0.
+    checks:
+      - type: program.io
+        title: Lookups follow the ring, and removal only moves that node's keys
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "ring 1\nadd A\nadd B\nadd C\nlookup user:1\nlookup user:2\nlookup user:3\nlookup cart:42\n", stdout: "user:1 -> C\nuser:2 -> B\nuser:3 -> B\ncart:42 -> C\n" }
+          - { name: remove, stdin: "ring 1\nadd A\nadd B\nadd C\nlookup user:1\nlookup user:2\nlookup user:3\nremove B\nlookup user:1\nlookup user:2\nlookup user:3\n", stdout: "user:1 -> C\nuser:2 -> B\nuser:3 -> B\nuser:1 -> C\nuser:2 -> C\nuser:3 -> C\n", hidden: true }
+          - { name: one-node, stdin: "ring 1\nadd solo\nlookup a\nlookup b\n", stdout: "a -> solo\nb -> solo\n", hidden: true }
+          - { name: wraparound, stdin: "ring 1\nadd A\nadd B\nadd C\nadd D\nload 200\n", stdout: "A=6 B=3 C=72 D=119\n", hidden: true }
+    hints:
+      - "`add`: for each `i`, `pos = h(f\"{node}#{i}\")`, `self.owner[pos] = node`, `bisect.insort(self.points, pos)`."
+      - "`remove`: rebuild `self.points` without the node's positions, and delete them from `self.owner`."
+      - "`lookup`: `i = bisect.bisect_left(self.points, h(key))`; `if i == len(self.points): i = 0`; return `self.owner[self.points[i]]`."
+    solution:
+      main.py: &solution |
+        import bisect
+        import hashlib
+        import sys
+
+
+        def h(text):
+            return int(hashlib.md5(text.encode()).hexdigest()[:8], 16)
+
+
+        class Ring:
+            def __init__(self, vnodes=1):
+                self.vnodes = vnodes
+                self.points = []
+                self.owner = {}
+
+            def add(self, node):
+                for i in range(self.vnodes):
+                    pos = h(f"{node}#{i}")
+                    self.owner[pos] = node
+                    bisect.insort(self.points, pos)
+
+            def remove(self, node):
+                mine = {pos for pos, n in self.owner.items() if n == node}
+                self.points = [pos for pos in self.points if pos not in mine]
+                for pos in mine:
+                    del self.owner[pos]
+
+            def lookup(self, key):
+                if not self.points:
+                    return None
+                i = bisect.bisect_left(self.points, h(key))
+                if i == len(self.points):
+                    i = 0
+                return self.owner[self.points[i]]
+
+
+        def moved_modulo(n, keys):
+            moved = sum(1 for k in keys if h(k) % n != h(k) % (n + 1))
+            return 100 * moved / len(keys)
+
+
+        def moved_ring(n, keys, vnodes):
+            ring = Ring(vnodes)
+            for i in range(n):
+                ring.add(f"n{i}")
+            before = {k: ring.lookup(k) for k in keys}
+            ring.add(f"n{n}")
+            moved = sum(1 for k in keys if ring.lookup(k) != before[k])
+            return 100 * moved / len(keys)
+
+
+        ring = Ring()
+        for line in sys.stdin:
+            p = line.split()
+            if not p:
+                continue
+            if p[0] == "ring":
+                ring = Ring(int(p[1]))
+            elif p[0] == "add":
+                ring.add(p[1])
+            elif p[0] == "remove":
+                ring.remove(p[1])
+            elif p[0] == "lookup":
+                print(f"{p[1]} -> {ring.lookup(p[1])}")
+            elif p[0] == "load":
+                counts = {}
+                for i in range(int(p[1])):
+                    node = ring.lookup(f"key{i}")
+                    counts[node] = counts.get(node, 0) + 1
+                print(" ".join(f"{k}={counts[k]}" for k in sorted(counts, key=str)))
+            elif p[0] == "moved":
+                n, count, vnodes = int(p[1]), int(p[2]), int(p[3])
+                keys = [f"user:{i}" for i in range(count)]
+                print(f"modulo={moved_modulo(n, keys):.1f}% ring={moved_ring(n, keys, vnodes):.1f}%")
+
+  - id: vnodes
+    title: Even out the load with virtual nodes
+    instructions: |
+      Run `ring 1`, add A, B, C, D and then `load 10000`. With one point per
+      node the arcs between points are random sizes, so one node can own
+      several times as many keys as another.
+
+      **Virtual nodes** fix that: each server takes `vnodes` points
+      (`A#0`, `A#1`, …), so its total share averages out. If your `add`
+      already loops over `range(self.vnodes)`, this step passes as it is.
+      Compare `load 10000` with `ring 1` and `ring 150` yourself.
+    checks:
+      - type: program.io
+        title: Many points per node
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "ring 150\nadd A\nadd B\nadd C\nadd D\nload 10000\n", stdout: "A=2663 B=2610 C=2426 D=2301\n" }
+          - { name: vnode-lookups, stdin: "ring 50\nadd east\nadd west\nlookup order:1\nlookup order:2\nlookup order:3\nremove east\nlookup order:1\n", stdout: "order:1 -> east\norder:2 -> west\norder:3 -> east\norder:1 -> west\n", hidden: true }
+    hints:
+      - "Each virtual node of `A` is `h(f\"A#{i}\")` for `i` in `range(self.vnodes)`, and all of them map back to `A` in `self.owner`."
+    solution:
+      main.py: *solution
+
+  - id: moved
+    title: Measure what moves when a node joins
+    instructions: |
+      This is the reason consistent hashing exists. Fill in both functions,
+      returning a **percentage** of keys whose node changes:
+
+      - `moved_modulo(n, keys)`: compare `h(k) % n` with `h(k) % (n + 1)`.
+      - `moved_ring(n, keys, vnodes)`: build a ring of nodes `n0 … n{n-1}`,
+        record every key's owner, add `n{n}`, and count the keys whose owner
+        changed.
+
+      Going from 4 to 5 nodes, modulo moves about **80%** of keys (an
+      instant cache-miss storm). The ring moves about **1/5**, the share the
+      new node should take.
+    checks:
+      - type: program.io
+        title: Modulo vs ring when a node joins
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "moved 4 2000 100\n", stdout: "modulo=78.9% ring=21.8%\n" }
+          - { name: big-cluster, stdin: "moved 9 2000 100\n", stdout: "modulo=89.0% ring=10.4%\n", hidden: true }
+          - { name: few-vnodes, stdin: "moved 2 1000 1\n", stdout: "modulo=66.0% ring=9.1%\n", hidden: true }
+    hints:
+      - "`moved = sum(1 for k in keys if h(k) % n != h(k) % (n + 1))`, then `100 * moved / len(keys)`."
+      - "For the ring: `before = {k: ring.lookup(k) for k in keys}`, add the new node, then count `ring.lookup(k) != before[k]`."
+    solution:
+      main.py: *solution

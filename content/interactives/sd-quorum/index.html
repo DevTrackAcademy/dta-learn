@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="dta-kit.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="dk-stage">
+      <div class="dk-row head">
+        <p class="dk-eyebrow">Quorum reads and writes</p>
+        <span class="dk-chip dk-mono" id="rule"></span>
+      </div>
+
+      <div class="goal dk-card dk-sunk" id="goal" hidden>
+        <p class="dk-eyebrow">Your goal</p>
+        <p>N = 3 replicas hold a shopping cart. Pick <b>W</b> and <b>R</b> so that every read sees the latest write, <b>and</b> both reads and writes keep working when <b>any one replica is down</b>. Test it with the buttons, then check.</p>
+      </div>
+
+      <div class="controls">
+        <label class="dk-slider" id="n-wrap">
+          <span>Replicas N <output id="n-out"></output></span>
+          <input id="n" type="range" min="3" max="5" step="2" />
+        </label>
+        <label class="dk-slider">
+          <span>Write quorum W <output id="w-out"></output></span>
+          <input id="w" type="range" min="1" max="5" step="1" />
+        </label>
+        <label class="dk-slider">
+          <span>Read quorum R <output id="r-out"></output></span>
+          <input id="r" type="range" min="1" max="5" step="1" />
+        </label>
+      </div>
+
+      <div class="replicas" id="replicas"></div>
+      <p class="hint-line">Click a replica to take it down or bring it back.</p>
+      <ol class="log" id="log" aria-live="polite"></ol>
+
+      <div class="dk-row">
+        <button class="dk-btn dk-primary" id="write">Write a new version</button>
+        <button class="dk-btn" id="read">Read</button>
+        <button class="dk-btn" id="check" hidden>Check my W and R</button>
+        <button class="dk-btn dk-ghost" id="reset">Reset</button>
+      </div>
+      <p class="verdict" id="verdict" aria-live="polite"></p>
+    </main>
+    <script src="dta-kit.js"></script>
+    <script src="script.js"></script>
+  </body>
+</html>

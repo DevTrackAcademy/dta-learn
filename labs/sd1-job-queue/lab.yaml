@@ -1,0 +1,211 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: sd1-job-queue
+  title: A queue worker that never double-sends
+  description: |
+    Queues deliver every message at least once, so sometimes twice. Write a
+    worker that ignores duplicates, retries failed jobs a limited number of
+    times, and parks poison messages in a dead-letter queue.
+  tags: [system-design, queues, idempotency, python]
+  difficulty: intermediate
+  estimatedMinutes: 25
+runtime:
+  type: compile
+  language: python3
+  limits: { cpuSeconds: 2, wallSeconds: 5, memoryMiB: 128 }
+files:
+  - path: main.py
+    main: true
+    content: |
+      import sys
+      from collections import deque
+
+      MAX_ATTEMPTS = 3
+
+
+      class TransientError(Exception):
+          pass
+
+
+      # ── The "email provider" (done for you). It fails a job's first N attempts if told to. ──
+      failures_left = {}   # job_id -> how many more attempts will fail
+      sent = []            # every email actually sent: the side effect we must not duplicate
+
+
+      def send_email(job_id, action):
+          if failures_left.get(job_id, 0) > 0:
+              failures_left[job_id] -= 1
+              raise TransientError(job_id)
+          sent.append(action)
+
+
+      # ── Your worker ──
+      processed = set()    # job_ids that finished successfully
+      attempts = {}        # job_id -> failed attempts so far
+      dlq = []             # dead-letter queue: job_ids that failed MAX_ATTEMPTS times
+
+
+      def handle(job_id, action):
+          """Handle ONE delivery of a message. Return (log_line, requeue).
+
+          Step 1: if job_id is already in `processed`, do nothing and return (f"skip {job_id}", False).
+          Step 2: if send_email raises TransientError, add 1 to attempts[job_id].
+                  Fewer than MAX_ATTEMPTS failures -> (f"retry {job_id} attempt={n}", True)
+                  MAX_ATTEMPTS failures            -> add it to dlq and return (f"dlq {job_id}", False)
+          """
+          send_email(job_id, action)
+          return f"done {job_id} {action}", False
+
+
+      # ── Input/output is done for you ──
+      # fail <job> <n> | msg <job> <action> | run | report
+      queue = deque()
+      for line in sys.stdin:
+          p = line.split()
+          if not p:
+              continue
+          if p[0] == "fail":
+              failures_left[p[1]] = int(p[2])
+          elif p[0] == "msg":
+              queue.append((p[1], p[2]))
+          elif p[0] == "run":
+              while queue:
+                  job_id, action = queue.popleft()
+                  log, requeue = handle(job_id, action)
+                  print(log)
+                  if requeue:
+                      queue.append((job_id, action))
+          elif p[0] == "report":
+              print(f"emails_sent={len(sent)} dlq={','.join(dlq) or '-'}")
+ui:
+  layout: editor-output
+steps:
+  - id: explore
+    title: See a duplicate delivery
+    instructions: |
+      Run this. The queue delivered `j1` twice (a worker crashed after sending
+      but before acknowledging, so the queue sent it again):
+
+      ```text
+      msg j1 receipt:asha
+      msg j2 receipt:ben
+      msg j1 receipt:asha
+      run
+      report
+      ```
+
+      Asha gets **two** receipts: `emails_sent=3` for 2 orders.
+  - id: idempotent
+    title: Make the worker idempotent
+    instructions: |
+      At-least-once delivery is normal, so the **consumer** must be
+      idempotent: running a message twice has the same effect as running it
+      once.
+
+      In `handle()`, skip any `job_id` that already finished: return
+      `(f"skip {job_id}", False)` without sending. After a successful send,
+      add the id to `processed`.
+    checks:
+      - type: program.io
+        title: Duplicates are skipped
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "msg j1 receipt:asha\nmsg j2 receipt:ben\nmsg j1 receipt:asha\nrun\nreport\n", stdout: "done j1 receipt:asha\ndone j2 receipt:ben\nskip j1\nemails_sent=2 dlq=-\n" }
+          - { name: triple, stdin: "msg a x\nmsg a x\nmsg a x\nmsg b y\nrun\nmsg b y\nrun\nreport\n", stdout: "done a x\nskip a\nskip a\ndone b y\nskip b\nemails_sent=2 dlq=-\n", hidden: true }
+          - { name: no-duplicates, stdin: "msg a x\nmsg b y\nmsg c z\nrun\nreport\n", stdout: "done a x\ndone b y\ndone c z\nemails_sent=3 dlq=-\n", hidden: true }
+    hints:
+      - "Check `if job_id in processed:` first and return early."
+      - "Call `processed.add(job_id)` only **after** `send_email` succeeds."
+    solution:
+      main.py: &solution |
+        import sys
+        from collections import deque
+
+        MAX_ATTEMPTS = 3
+
+
+        class TransientError(Exception):
+            pass
+
+
+        failures_left = {}
+        sent = []
+
+
+        def send_email(job_id, action):
+            if failures_left.get(job_id, 0) > 0:
+                failures_left[job_id] -= 1
+                raise TransientError(job_id)
+            sent.append(action)
+
+
+        processed = set()
+        attempts = {}
+        dlq = []
+
+
+        def handle(job_id, action):
+            if job_id in processed:
+                return f"skip {job_id}", False
+            try:
+                send_email(job_id, action)
+            except TransientError:
+                attempts[job_id] = attempts.get(job_id, 0) + 1
+                if attempts[job_id] < MAX_ATTEMPTS:
+                    return f"retry {job_id} attempt={attempts[job_id]}", True
+                dlq.append(job_id)
+                return f"dlq {job_id}", False
+            processed.add(job_id)
+            return f"done {job_id} {action}", False
+
+
+        queue = deque()
+        for line in sys.stdin:
+            p = line.split()
+            if not p:
+                continue
+            if p[0] == "fail":
+                failures_left[p[1]] = int(p[2])
+            elif p[0] == "msg":
+                queue.append((p[1], p[2]))
+            elif p[0] == "run":
+                while queue:
+                    job_id, action = queue.popleft()
+                    log, requeue = handle(job_id, action)
+                    print(log)
+                    if requeue:
+                        queue.append((job_id, action))
+            elif p[0] == "report":
+                print(f"emails_sent={len(sent)} dlq={','.join(dlq) or '-'}")
+
+  - id: retries
+    title: Retries and a dead-letter queue
+    instructions: |
+      Now the email provider sometimes fails (`fail j2 1` makes j2's first
+      attempt fail). Run that input against your code: the exception crashes
+      the worker and **every** job behind j2 is stuck.
+
+      Catch `TransientError` in `handle()`:
+
+      - Add 1 to `attempts[job_id]`.
+      - Fewer than `MAX_ATTEMPTS` (3) failures: return
+        `(f"retry {job_id} attempt={n}", True)`. The job goes to the back of
+        the queue, so other jobs keep flowing.
+      - The 3rd failure: append the id to `dlq` and return
+        `(f"dlq {job_id}", False)`. A message that will never succeed (a
+        **poison message**) must not block the queue forever.
+    checks:
+      - type: program.io
+        title: Transient failures retry, poison messages go to the DLQ
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "fail j2 1\nfail j3 99\nmsg j1 a\nmsg j2 b\nmsg j3 c\nrun\nreport\n", stdout: "done j1 a\nretry j2 attempt=1\nretry j3 attempt=1\ndone j2 b\nretry j3 attempt=2\ndlq j3\nemails_sent=2 dlq=j3\n" }
+          - { name: succeeds-on-third, stdin: "fail x 2\nmsg x hi\nrun\nreport\n", stdout: "retry x attempt=1\nretry x attempt=2\ndone x hi\nemails_sent=1 dlq=-\n", hidden: true }
+          - { name: dup-and-retry, stdin: "fail a 1\nmsg a p\nmsg a p\nmsg b q\nrun\nreport\n", stdout: "retry a attempt=1\ndone a p\ndone b q\nskip a\nemails_sent=2 dlq=-\n", hidden: true }
+          - { name: all-poison, stdin: "fail a 5\nfail b 5\nmsg a p\nmsg b q\nrun\nreport\n", stdout: "retry a attempt=1\nretry b attempt=1\nretry a attempt=2\nretry b attempt=2\ndlq a\ndlq b\nemails_sent=0 dlq=a,b\n", hidden: true }
+    hints:
+      - "Wrap the call: `try: send_email(job_id, action)` / `except TransientError: ...`."
+      - "`attempts[job_id] = attempts.get(job_id, 0) + 1`, then compare it with `MAX_ATTEMPTS`."
+    solution:
+      main.py: *solution

@@ -1,0 +1,5 @@
+{
+  "title": "Replication lag and CAP",
+  "description": "Two views of replication. mode \"lag\": a primary with two async replicas; save then reload, and see stale reads until read-your-writes is on. mode \"cap\": cut the network between three nodes and compare CP (refuse) with AP (answer, then reconcile with last-write-wins). Props: { mode: \"lag\" | \"cap\", lag, ryw }.",
+  "default_props": { "mode": "lag", "lag": 2, "ryw": false }
+}

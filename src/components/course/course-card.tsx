@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BookOpenText, CircleHelp, Clock, FlaskConical } from "lucide-react";
+import { BookOpenText, CircleHelp, Clock, FlaskConical, MousePointerClick } from "lucide-react";
 import { Chip, Progress } from "@/components/ui";
 import type { CourseSummary } from "@/lib/catalog";
 import { cn, formatPrice } from "@/lib/utils";
@@ -46,6 +46,7 @@ export function CourseCard({ course, index = 0, progress }: { course: CourseSumm
           <span className="inline-flex items-center gap-1"><BookOpenText className="size-3.5" />{course.itemCounts.article} articles</span>
           <span className="inline-flex items-center gap-1"><FlaskConical className="size-3.5" />{course.itemCounts.lab} labs</span>
           <span className="inline-flex items-center gap-1"><CircleHelp className="size-3.5" />{course.itemCounts.quiz} quizzes</span>
+          {course.itemCounts.session > 0 && <span className="inline-flex items-center gap-1"><MousePointerClick className="size-3.5" />{course.itemCounts.session} interactive</span>}
           {course.estimated_hours ? <span className="inline-flex items-center gap-1"><Clock className="size-3.5" />{course.estimated_hours}h</span> : null}
         </div>
         {progress !== undefined && <Progress value={progress} label={`${course.title} progress`} />}

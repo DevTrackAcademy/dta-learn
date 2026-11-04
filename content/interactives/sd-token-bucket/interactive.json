@@ -1,0 +1,5 @@
+{
+  "title": "Token bucket",
+  "description": "A live token bucket: set capacity and refill rate, send single requests or bursts, and start a scraper at 10 req/s to watch 429s and Retry-After. Props: { capacity, rate, goal }. With goal: true the learner tunes a limit that lets a bursty real user through but holds a scraper to 3 req/s. Session outcomes: correct, blocks-real-user, starves-real-user, scraper-gets-through. Uses the session kit.",
+  "default_props": { "capacity": 5, "rate": 2 }
+}

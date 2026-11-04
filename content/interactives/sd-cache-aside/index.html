@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="dta-kit.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="dk-stage">
+      <div class="dk-row head">
+        <p class="dk-eyebrow">Cache-aside in front of a database</p>
+        <span class="dk-chip dk-mono" id="clock">0 / 400 requests</span>
+      </div>
+
+      <div class="goal dk-card dk-sunk" id="goal" hidden>
+        <p class="dk-eyebrow">Your goal</p>
+        <p id="goal-text"></p>
+      </div>
+
+      <div class="controls">
+        <label class="dk-slider">
+          <span>Cache size <output id="size-out"></output></span>
+          <input id="size" type="range" min="0" max="20" step="1" />
+        </label>
+        <label class="dk-slider">
+          <span>TTL <output id="ttl-out"></output></span>
+          <input id="ttl" type="range" min="0" max="6" step="1" />
+        </label>
+      </div>
+      <label class="dk-chip toggle"><input type="checkbox" id="invalidate" /> delete the cache key when a price changes</label>
+
+      <div class="board">
+        <div class="col">
+          <p class="dk-eyebrow">Redis (~1 ms)</p>
+          <div class="slots" id="slots"></div>
+        </div>
+        <div class="col">
+          <p class="dk-eyebrow">Last requests</p>
+          <ol class="log" id="log"></ol>
+        </div>
+      </div>
+
+      <div class="stats">
+        <div><span class="k">Hit rate</span><span class="v" id="hit">–</span></div>
+        <div><span class="k">DB reads (~30 ms)</span><span class="v" id="db">0</span></div>
+        <div><span class="k">Stale prices served</span><span class="v" id="stale">0</span></div>
+      </div>
+      <p class="note" id="note"></p>
+
+      <div class="dk-row">
+        <button class="dk-btn dk-primary" id="run">Run 400 requests</button>
+        <button class="dk-btn dk-ghost" id="reset">Reset</button>
+      </div>
+      <p class="verdict" id="verdict" aria-live="polite"></p>
+    </main>
+    <script src="dta-kit.js"></script>
+    <script src="script.js"></script>
+  </body>
+</html>

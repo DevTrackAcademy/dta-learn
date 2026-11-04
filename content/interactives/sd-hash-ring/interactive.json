@@ -1,0 +1,5 @@
+{
+  "title": "Hash ring",
+  "description": "1,000 keys spread over cache nodes. Compare hash % N with consistent hashing, add virtual nodes, then add or remove a node and see what percentage of keys move and how even the load is. Props: { scheme: \"mod\" | \"ring\", vnodes, goal }. With goal: true the learner must grow 4 → 5 nodes moving at most 30% of keys with busiest/quietest at most 1.4×. Session outcomes: correct, modulo-reshuffle, unbalanced. Uses the session kit.",
+  "default_props": { "scheme": "mod", "vnodes": 1 }
+}

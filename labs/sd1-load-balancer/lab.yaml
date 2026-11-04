@@ -1,0 +1,219 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: sd1-load-balancer
+  title: Build a load balancer's brain
+  description: |
+    Write the part of a load balancer that picks a server: round robin, health
+    checks that take dead servers out of rotation, and least connections for
+    requests that take different amounts of time.
+  tags: [system-design, load-balancing, python]
+  difficulty: beginner
+  estimatedMinutes: 25
+runtime:
+  type: compile
+  language: python3
+  limits: { cpuSeconds: 2, wallSeconds: 5, memoryMiB: 128 }
+files:
+  - path: main.py
+    main: true
+    content: |
+      import sys
+
+
+      class LoadBalancer:
+          def __init__(self, names):
+              self.names = names                        # in order, e.g. ["s1", "s2", "s3"]
+              self.healthy = {n: True for n in names}   # health checks flip these
+              self.active = {n: 0 for n in names}       # open connections per server
+              self.algo = "rr"
+              self.last = -1                            # index of the server round robin picked last
+
+          def pick_round_robin(self):
+              """Steps 1-2. The next HEALTHY server after the one picked last time,
+              wrapping around the end of the list. Return None if no server is healthy."""
+              # TODO
+              return self.names[0]
+
+          def pick_least_connections(self):
+              """Step 3. The HEALTHY server with the fewest active connections.
+              Ties go to the server that comes first in self.names. None if none is healthy."""
+              # TODO
+              return self.names[0]
+
+          def request(self):
+              server = self.pick_round_robin() if self.algo == "rr" else self.pick_least_connections()
+              if server is None:
+                  return "503"          # Service Unavailable: nowhere to send it
+              self.active[server] += 1
+              return server
+
+
+      # ── Input/output is done for you ──
+      # servers s1 s2 s3 | algo rr | algo least | req | done s2 | down s2 | up s2
+      lb = None
+      for line in sys.stdin:
+          parts = line.split()
+          if not parts:
+              continue
+          cmd = parts[0]
+          if cmd == "servers":
+              lb = LoadBalancer(parts[1:])
+          elif cmd == "algo":
+              lb.algo = parts[1]
+          elif cmd == "req":
+              print(lb.request())
+          elif cmd == "done":
+              lb.active[parts[1]] -= 1
+          elif cmd == "down":
+              lb.healthy[parts[1]] = False
+          elif cmd == "up":
+              lb.healthy[parts[1]] = True
+ui:
+  layout: editor-output
+steps:
+  - id: explore
+    title: How the input works
+    instructions: |
+      Each input line is an event. Paste this into stdin and press **Run**:
+
+      ```text
+      servers s1 s2 s3
+      req
+      req
+      req
+      req
+      ```
+
+      `req` prints the server the request went to. Right now every request
+      lands on `s1`: one server is doing all the work while two sit idle.
+  - id: round-robin
+    title: Round robin
+    instructions: |
+      Fill in `pick_round_robin()`: hand requests to the servers **in turn**
+      (s1, s2, s3, s1, …). Remember the index you picked in `self.last`.
+
+      | Input | Output |
+      | --- | --- |
+      | `servers s1 s2 s3`, then 4 × `req` | `s1` `s2` `s3` `s1` |
+    checks:
+      - type: program.io
+        title: Requests rotate through the servers
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: three-servers, stdin: "servers s1 s2 s3\nreq\nreq\nreq\nreq\n", stdout: "s1\ns2\ns3\ns1\n" }
+          - { name: two-servers, stdin: "servers a b\nreq\nreq\nreq\nreq\nreq\n", stdout: "a\nb\na\nb\na\n", hidden: true }
+          - { name: one-server, stdin: "servers solo\nreq\nreq\n", stdout: "solo\nsolo\n", hidden: true }
+    hints:
+      - "The next index is `(self.last + 1) % len(self.names)`."
+      - "Store the index you picked back into `self.last` before returning the name."
+    solution:
+      main.py: &solution |
+        import sys
+
+
+        class LoadBalancer:
+            def __init__(self, names):
+                self.names = names
+                self.healthy = {n: True for n in names}
+                self.active = {n: 0 for n in names}
+                self.algo = "rr"
+                self.last = -1
+
+            def pick_round_robin(self):
+                n = len(self.names)
+                for step in range(1, n + 1):
+                    i = (self.last + step) % n
+                    if self.healthy[self.names[i]]:
+                        self.last = i
+                        return self.names[i]
+                return None
+
+            def pick_least_connections(self):
+                best = None
+                for name in self.names:
+                    if self.healthy[name] and (best is None or self.active[name] < self.active[best]):
+                        best = name
+                return best
+
+            def request(self):
+                server = self.pick_round_robin() if self.algo == "rr" else self.pick_least_connections()
+                if server is None:
+                    return "503"
+                self.active[server] += 1
+                return server
+
+
+        lb = None
+        for line in sys.stdin:
+            parts = line.split()
+            if not parts:
+                continue
+            cmd = parts[0]
+            if cmd == "servers":
+                lb = LoadBalancer(parts[1:])
+            elif cmd == "algo":
+                lb.algo = parts[1]
+            elif cmd == "req":
+                print(lb.request())
+            elif cmd == "done":
+                lb.active[parts[1]] -= 1
+            elif cmd == "down":
+                lb.healthy[parts[1]] = False
+            elif cmd == "up":
+                lb.healthy[parts[1]] = True
+
+  - id: health
+    title: Skip servers that fail health checks
+    instructions: |
+      A health checker calls `/health` on every server every few seconds and
+      marks failures with `down s2`. Update `pick_round_robin()` so it
+      **skips unhealthy servers**, and returns `None` (the I/O prints `503`)
+      when **no** server is healthy. A server that comes back (`up s2`) rejoins
+      the rotation.
+
+      | Input | Output |
+      | --- | --- |
+      | `servers s1 s2 s3`, `down s2`, 4 × `req` | `s1` `s3` `s1` `s3` |
+    checks:
+      - type: program.io
+        title: Dead servers get no traffic
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: one-down, stdin: "servers s1 s2 s3\ndown s2\nreq\nreq\nreq\nreq\n", stdout: "s1\ns3\ns1\ns3\n" }
+          - { name: back-up, stdin: "servers s1 s2 s3\ndown s2\nreq\nreq\nup s2\nreq\nreq\nreq\n", stdout: "s1\ns3\ns1\ns2\ns3\n", hidden: true }
+          - { name: all-down, stdin: "servers s1 s2\ndown s1\ndown s2\nreq\nup s2\nreq\n", stdout: "503\ns2\n", hidden: true }
+          - { name: down-mid-rotation, stdin: "servers a b c d\nreq\nreq\ndown c\nreq\nreq\nreq\n", stdout: "a\nb\nd\na\nb\n", hidden: true }
+    hints:
+      - "Try at most `len(self.names)` positions after `self.last`, and take the first healthy one."
+      - "If the loop finishes without finding a healthy server, `return None`."
+    solution:
+      main.py: *solution
+
+  - id: least-connections
+    title: Least connections
+    instructions: |
+      Round robin assumes every request costs the same. When some requests
+      take 5 ms and others 5 s, some servers pile up work. **Least
+      connections** sends each request to the healthy server with the fewest
+      **active** connections (`done s1` means a request on s1 finished).
+
+      Fill in `pick_least_connections()`. Ties go to the server listed first.
+
+      | Input | Output |
+      | --- | --- |
+      | `servers s1 s2`, `algo least`, `req`, `req`, `done s1`, `req` | `s1` `s2` `s1` |
+    checks:
+      - type: program.io
+        title: The least busy healthy server wins
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "servers s1 s2\nalgo least\nreq\nreq\ndone s1\nreq\n", stdout: "s1\ns2\ns1\n" }
+          - { name: slow-requests, stdin: "servers s1 s2 s3\nalgo least\nreq\nreq\nreq\ndone s2\ndone s3\nreq\nreq\nreq\n", stdout: "s1\ns2\ns3\ns2\ns3\ns1\n", hidden: true }
+          - { name: with-health, stdin: "servers s1 s2 s3\nalgo least\ndown s1\nreq\nreq\nreq\nup s1\nreq\n", stdout: "s2\ns3\ns2\ns1\n", hidden: true }
+          - { name: none-healthy, stdin: "servers s1\nalgo least\ndown s1\nreq\n", stdout: "503\n", hidden: true }
+    hints:
+      - "Loop over `self.names` in order and keep the healthy one with the smallest `self.active[name]`."
+      - "Use a strict `<` so an earlier server keeps a tie."
+    solution:
+      main.py: *solution

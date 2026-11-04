@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="dta-kit.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="dk-stage">
+      <div class="dk-card dk-sunk story">
+        <p class="dk-eyebrow">The situation</p>
+        <p>
+          You fixed the login bug in <b>app.js</b> and wrote a test for it in <b>app.test.js</b>. <b>notes.txt</b> is your private scratch pad.
+          Make one commit that contains <em>the fix and its test</em>, and nothing else.
+        </p>
+      </div>
+
+      <div class="areas">
+        <section class="dk-zone" id="work" aria-label="Working directory">
+          <p class="dk-zone-label">Working directory</p>
+          <div class="dk-zone-items">
+            <span class="dk-token" data-file="app.js"><span class="dot mod" aria-hidden="true"></span>app.js</span>
+            <span class="dk-token" data-file="app.test.js"><span class="dot mod" aria-hidden="true"></span>app.test.js</span>
+            <span class="dk-token" data-file="notes.txt"><span class="dot new" aria-hidden="true"></span>notes.txt</span>
+          </div>
+        </section>
+        <span class="arrow" aria-hidden="true">→</span>
+        <section class="dk-zone" id="stage" aria-label="Staging area">
+          <p class="dk-zone-label">Staging area <span class="cmd">git add</span></p>
+          <div class="dk-zone-items"></div>
+        </section>
+        <span class="arrow" aria-hidden="true">→</span>
+        <section class="dk-card repo" aria-label="Repository">
+          <p class="dk-zone-label">Repository <span class="cmd">git commit</span></p>
+          <ol id="commits" class="commits">
+            <li class="commit"><span class="hash">a1f9c2e</span> Add login page</li>
+          </ol>
+        </section>
+      </div>
+
+      <div class="dk-row">
+        <button id="commit" class="dk-btn dk-primary dk-mono">git commit -m "Fix login bug"</button>
+        <button id="reset" class="dk-btn dk-ghost">Reset</button>
+        <span id="status" class="status dk-mono" aria-live="polite"></span>
+      </div>
+      <p class="tip">Drag a file, or tap it and then tap where it goes. Keyboard: Enter picks a file, arrows choose an area, Enter drops.</p>
+    </main>
+    <script src="dta-kit.js"></script>
+    <script type="module" src="script.js"></script>
+  </body>
+</html>

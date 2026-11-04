@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="dta-kit.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="dk-stage">
+      <p class="dk-eyebrow" id="eyebrow"></p>
+      <section class="dk-zone pool" id="pool" aria-label="Pieces to place">
+        <p class="dk-zone-label">Pieces</p>
+        <div class="dk-zone-items"></div>
+      </section>
+      <div id="board"></div>
+      <div class="dk-row">
+        <button id="check" class="dk-btn dk-primary">Check</button>
+        <button id="reset" class="dk-btn dk-ghost">Reset</button>
+        <span id="status" class="status" aria-live="polite"></span>
+      </div>
+      <p class="tip">Drag a piece, or tap it and then tap where it goes. Keyboard: Enter picks a piece, arrows choose a target, Enter drops.</p>
+    </main>
+    <script src="dta-kit.js"></script>
+    <script type="module" src="script.js"></script>
+  </body>
+</html>

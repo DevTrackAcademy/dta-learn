@@ -3,7 +3,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import type { Course, Item, Section, SectionWithItems } from "@/lib/types";
 
 export interface CourseSummary extends Course {
-  itemCounts: { article: number; lab: number; quiz: number; total: number };
+  itemCounts: { article: number; lab: number; quiz: number; session: number; total: number };
 }
 
 export async function listPublishedCourses(filters: { q?: string; level?: string; tag?: string } = {}): Promise<CourseSummary[]> {
@@ -28,12 +28,12 @@ export async function attachCounts(courses: Course[]): Promise<CourseSummary[]> 
     .in("course_id", courses.map((c) => c.id));
   const counts = new Map<string, CourseSummary["itemCounts"]>();
   for (const it of (items ?? []) as Pick<Item, "course_id" | "kind">[]) {
-    const c = counts.get(it.course_id) ?? { article: 0, lab: 0, quiz: 0, total: 0 };
+    const c = counts.get(it.course_id) ?? { article: 0, lab: 0, quiz: 0, session: 0, total: 0 };
     c[it.kind]++;
     c.total++;
     counts.set(it.course_id, c);
   }
-  return courses.map((c) => ({ ...c, itemCounts: counts.get(c.id) ?? { article: 0, lab: 0, quiz: 0, total: 0 } }));
+  return courses.map((c) => ({ ...c, itemCounts: counts.get(c.id) ?? { article: 0, lab: 0, quiz: 0, session: 0, total: 0 } }));
 }
 
 export async function getCourseBySlug(slug: string): Promise<Course | null> {

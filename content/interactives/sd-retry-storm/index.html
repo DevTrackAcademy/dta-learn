@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="dta-kit.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="dk-stage">
+      <div class="dk-row head">
+        <p class="dk-eyebrow">Retries during an outage</p>
+        <span class="dk-chip dk-mono" id="amp"></span>
+      </div>
+
+      <div class="goal dk-card dk-sunk" id="goal" hidden>
+        <p class="dk-eyebrow">Your goal</p>
+        <p>The database goes down for 10 seconds. Keep <b>at least one retry somewhere</b> (blips are real), but make sure the database <b>recovers</b> once it's back, instead of being buried by retries.</p>
+      </div>
+
+      <div class="chain" id="chain"></div>
+
+      <div class="controls">
+        <label class="dk-slider">
+          <span>Layers that retry <output id="layers-out"></output></span>
+          <input id="layers" type="range" min="1" max="4" step="1" />
+        </label>
+        <label class="dk-slider">
+          <span>Retries per layer <output id="retries-out"></output></span>
+          <input id="retries" type="range" min="0" max="3" step="1" />
+        </label>
+      </div>
+      <div class="toggles">
+        <label class="dk-chip toggle"><input type="checkbox" id="jitter" /> backoff + jitter</label>
+        <label class="dk-chip toggle"><input type="checkbox" id="budget" /> retry budget (10%)</label>
+        <label class="dk-chip toggle"><input type="checkbox" id="breaker" /> circuit breaker</label>
+      </div>
+
+      <div class="chart-wrap">
+        <svg id="chart" viewBox="0 0 400 150" preserveAspectRatio="none" role="img" aria-label="Database load over time"></svg>
+        <div class="legend"><span><i class="l-load"></i>calls hitting the DB</span><span><i class="l-cap"></i>DB capacity</span><span><i class="l-out"></i>outage</span></div>
+      </div>
+      <p class="note" id="note"></p>
+
+      <div class="dk-row">
+        <button class="dk-btn dk-primary" id="run">Run the outage</button>
+        <button class="dk-btn dk-ghost" id="reset">Reset</button>
+      </div>
+      <p class="verdict" id="verdict" aria-live="polite"></p>
+    </main>
+    <script src="dta-kit.js"></script>
+    <script src="script.js"></script>
+  </body>
+</html>

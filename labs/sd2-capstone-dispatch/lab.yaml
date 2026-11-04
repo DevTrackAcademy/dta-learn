@@ -1,0 +1,314 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: sd2-capstone-dispatch
+  title: "Capstone: the food-delivery order core"
+  description: |
+    Bring the course together in one service: idempotent order creation,
+    a restaurant-acceptance timer that refunds the customer (a saga
+    compensation), and a dispatcher that assigns the nearest free rider
+    while ignoring out-of-order GPS updates. Hidden tests replay a whole
+    dinner rush, so a pass is server-verified.
+  tags: [system-design, capstone, food-delivery, python]
+  difficulty: advanced
+  estimatedMinutes: 45
+runtime:
+  type: compile
+  language: python3
+  limits: { cpuSeconds: 2, wallSeconds: 5, memoryMiB: 128 }
+files:
+  - path: main.py
+    main: true
+    content: |
+      import math
+      import sys
+
+      ACCEPT_TIMEOUT = 180   # seconds a restaurant has to accept before the order is cancelled
+      MAX_KM = 3.0           # don't send riders from further away than this
+
+
+      def micro(deg_text):
+          return round(float(deg_text) * 1_000_000)
+
+
+      def km(lat1_u, lon1_u, lat2_u, lon2_u):
+          """Done for you: haversine distance in km between two points in micro-degrees."""
+          p1, p2 = math.radians(lat1_u / 1e6), math.radians(lat2_u / 1e6)
+          dp, dl = p2 - p1, math.radians((lon2_u - lon1_u) / 1e6)
+          a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+          return 6371 * 2 * math.asin(math.sqrt(a))
+
+
+      orders = {}    # order_id -> {"status", "lat", "lon", "placed", "rider"}
+      keys = {}      # idempotency key -> order_id
+      riders = {}    # rider -> {"lat", "lon", "t", "busy": order_id or None}
+      refunds = []   # order ids refunded
+
+
+      def place(key, order_id, lat, lon, t):
+          """Step 1. A new idempotency key creates the order (status PLACED): "created <id>".
+          A key seen before returns "duplicate <the order id it created>" and creates nothing."""
+          orders[order_id] = {"status": "PLACED", "lat": lat, "lon": lon, "placed": t, "rider": None}
+          return f"created {order_id}"
+
+
+      def tick(t):
+          """Step 2. Cancel every PLACED order whose restaurant hasn't accepted within ACCEPT_TIMEOUT
+          seconds (t - placed >= ACCEPT_TIMEOUT): status CANCELLED, append to refunds, and return the
+          log lines f"cancelled {id}: refunded" in order-id order."""
+          return []
+
+
+      def accept(order_id, t):
+          """Step 2. The restaurant accepts. Run tick(t) first; then only a PLACED order can be accepted
+          (status ACCEPTED, then try dispatch). Otherwise: f"rejected {id}: {status.lower()}".
+          Returns a list of log lines."""
+          lines = []
+          orders[order_id]["status"] = "ACCEPTED"
+          lines.append(dispatch(order_id))
+          return lines
+
+
+      def gps(rider, lat, lon, t):
+          """Step 3. Record a rider's location. Updates arrive out of order on mobile networks:
+          ignore one whose t is not newer than the last one we stored for that rider."""
+          busy = riders.get(rider, {}).get("busy")
+          riders[rider] = {"lat": lat, "lon": lon, "t": t, "busy": busy}
+
+
+      def dispatch(order_id):
+          """Step 3. Assign the NEAREST rider who isn't busy and is within MAX_KM of the order
+          (ties: smaller rider id): mark them busy, set the order to ASSIGNED, and return
+          f"assigned {id} -> {rider} ({d:.2f}km)". No candidate: f"accepted {id}: waiting for rider"."""
+          o = orders[order_id]
+          for rider in sorted(riders):
+              riders[rider]["busy"] = order_id
+              o["status"], o["rider"] = "ASSIGNED", rider
+              return f"assigned {order_id} -> {rider}"
+          return f"accepted {order_id}: waiting for rider"
+
+
+      def deliver(order_id):
+          """Done for you: the order arrives and its rider is free again."""
+          o = orders[order_id]
+          o["status"] = "DELIVERED"
+          if o["rider"]:
+              riders[o["rider"]]["busy"] = None
+          return f"delivered {order_id}"
+
+
+      # ── Input/output is done for you ──
+      # order <key> <id> <lat> <lon> <t> | gps <rider> <lat> <lon> <t> | accept <id> <t> | tick <t>
+      # dispatch <id> | deliver <id> | status <id> | report
+      for line in sys.stdin:
+          p = line.split()
+          if not p:
+              continue
+          if p[0] == "order":
+              print(place(p[1], p[2], micro(p[3]), micro(p[4]), int(p[5])))
+          elif p[0] == "gps":
+              gps(p[1], micro(p[2]), micro(p[3]), int(p[4]))
+          elif p[0] == "accept":
+              print("\n".join(accept(p[1], int(p[2]))))
+          elif p[0] == "tick":
+              for out in tick(int(p[1])):
+                  print(out)
+          elif p[0] == "dispatch":
+              print(dispatch(p[1]))
+          elif p[0] == "deliver":
+              print(deliver(p[1]))
+          elif p[0] == "status":
+              o = orders[p[1]]
+              print(f"{p[1]}: {o['status']}" + (f" rider={o['rider']}" if o["rider"] else ""))
+          elif p[0] == "report":
+              print(f"orders={len(orders)} refunds={','.join(refunds) or '-'}")
+ui:
+  layout: editor-output
+steps:
+  - id: idempotent-orders
+    title: Orders that survive retries
+    instructions: |
+      The customer taps **Place order** in a lift and the request times out,
+      so the app retries with the same `Idempotency-Key`. That must never
+      create a second biryani.
+
+      Fill in `place`: remember each key's order id in `keys`. A key you've
+      seen before returns `duplicate <order id>` and changes nothing.
+    checks:
+      - type: program.io
+        title: Retries return the original order
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "order k-1 o1 17.4400 78.3500 0\norder k-1 o1 17.4400 78.3500 2\norder k-2 o2 17.4400 78.3500 3\nreport\n", stdout: "created o1\nduplicate o1\ncreated o2\norders=2 refunds=-\n" }
+          - { name: retry-with-new-id, stdin: "order k-9 o9 17.44 78.35 0\norder k-9 o10 17.44 78.35 1\nreport\n", stdout: "created o9\nduplicate o9\norders=1 refunds=-\n", hidden: true }
+    hints:
+      - "`if key in keys: return f\"duplicate {keys[key]}\"`, then `keys[key] = order_id` before creating the order."
+    solution:
+      main.py: &solution |
+        import math
+        import sys
+
+        ACCEPT_TIMEOUT = 180
+        MAX_KM = 3.0
+
+
+        def micro(deg_text):
+            return round(float(deg_text) * 1_000_000)
+
+
+        def km(lat1_u, lon1_u, lat2_u, lon2_u):
+            p1, p2 = math.radians(lat1_u / 1e6), math.radians(lat2_u / 1e6)
+            dp, dl = p2 - p1, math.radians((lon2_u - lon1_u) / 1e6)
+            a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+            return 6371 * 2 * math.asin(math.sqrt(a))
+
+
+        orders = {}
+        keys = {}
+        riders = {}
+        refunds = []
+
+
+        def place(key, order_id, lat, lon, t):
+            if key in keys:
+                return f"duplicate {keys[key]}"
+            keys[key] = order_id
+            orders[order_id] = {"status": "PLACED", "lat": lat, "lon": lon, "placed": t, "rider": None}
+            return f"created {order_id}"
+
+
+        def tick(t):
+            out = []
+            for oid in sorted(orders):
+                o = orders[oid]
+                if o["status"] == "PLACED" and t - o["placed"] >= ACCEPT_TIMEOUT:
+                    o["status"] = "CANCELLED"
+                    refunds.append(oid)
+                    out.append(f"cancelled {oid}: refunded")
+            return out
+
+
+        def accept(order_id, t):
+            lines = tick(t)
+            o = orders[order_id]
+            if o["status"] != "PLACED":
+                lines.append(f"rejected {order_id}: {o['status'].lower()}")
+                return lines
+            o["status"] = "ACCEPTED"
+            lines.append(dispatch(order_id))
+            return lines
+
+
+        def gps(rider, lat, lon, t):
+            cur = riders.get(rider)
+            if cur is not None and t <= cur["t"]:
+                return
+            riders[rider] = {"lat": lat, "lon": lon, "t": t, "busy": cur["busy"] if cur else None}
+
+
+        def dispatch(order_id):
+            o = orders[order_id]
+            best = None
+            for rider in sorted(riders):
+                r = riders[rider]
+                if r["busy"]:
+                    continue
+                d = km(o["lat"], o["lon"], r["lat"], r["lon"])
+                if d <= MAX_KM and (best is None or d < best[0]):
+                    best = (d, rider)
+            if best is None:
+                return f"accepted {order_id}: waiting for rider"
+            d, rider = best
+            riders[rider]["busy"] = order_id
+            o["status"], o["rider"] = "ASSIGNED", rider
+            return f"assigned {order_id} -> {rider} ({d:.2f}km)"
+
+
+        def deliver(order_id):
+            o = orders[order_id]
+            o["status"] = "DELIVERED"
+            if o["rider"]:
+                riders[o["rider"]]["busy"] = None
+            return f"delivered {order_id}"
+
+
+        for line in sys.stdin:
+            p = line.split()
+            if not p:
+                continue
+            if p[0] == "order":
+                print(place(p[1], p[2], micro(p[3]), micro(p[4]), int(p[5])))
+            elif p[0] == "gps":
+                gps(p[1], micro(p[2]), micro(p[3]), int(p[4]))
+            elif p[0] == "accept":
+                print("\n".join(accept(p[1], int(p[2]))))
+            elif p[0] == "tick":
+                for out in tick(int(p[1])):
+                    print(out)
+            elif p[0] == "dispatch":
+                print(dispatch(p[1]))
+            elif p[0] == "deliver":
+                print(deliver(p[1]))
+            elif p[0] == "status":
+                o = orders[p[1]]
+                print(f"{p[1]}: {o['status']}" + (f" rider={o['rider']}" if o["rider"] else ""))
+            elif p[0] == "report":
+                print(f"orders={len(orders)} refunds={','.join(refunds) or '-'}")
+
+  - id: accept-timer
+    title: The restaurant timer and the refund
+    instructions: |
+      The customer paid when the order was placed. If the restaurant doesn't
+      accept within **180 seconds**, the saga must **compensate**: cancel the
+      order and refund the payment, so nobody waits for food that isn't
+      coming.
+
+      - `tick(t)`: cancel every `PLACED` order with `t - placed >= 180`
+        (status `CANCELLED`, add it to `refunds`, log `cancelled <id>: refunded`,
+        in order-id order).
+      - `accept(id, t)`: run `tick(t)` **first**, so a late acceptance can't
+        win the race. Then only a `PLACED` order can be accepted; anything
+        else logs `rejected <id>: <status in lower case>`.
+    checks:
+      - type: program.io
+        title: Late restaurants trigger refunds, never late acceptances
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "order k1 o1 17.4400 78.3500 0\norder k2 o2 17.4400 78.3500 10\naccept o1 60\ntick 190\naccept o2 195\nreport\n", stdout: "created o1\ncreated o2\naccepted o1: waiting for rider\ncancelled o2: refunded\nrejected o2: cancelled\norders=2 refunds=o2\n" }
+          - { name: late-accept-loses, stdin: "order k1 o1 17.44 78.35 0\naccept o1 180\nstatus o1\nreport\n", stdout: "created o1\ncancelled o1: refunded\nrejected o1: cancelled\no1: CANCELLED\norders=1 refunds=o1\n", hidden: true }
+          - { name: refund-once, stdin: "order a x2 17.44 78.35 0\norder b x1 17.44 78.35 5\ntick 300\ntick 400\naccept x1 401\nreport\n", stdout: "created x2\ncreated x1\ncancelled x1: refunded\ncancelled x2: refunded\nrejected x1: cancelled\norders=2 refunds=x1,x2\n", hidden: true }
+    hints:
+      - "`tick`: loop `for oid in sorted(orders)` and only touch orders whose status is still `PLACED`, so nothing is refunded twice."
+      - "`accept`: `lines = tick(t)`, then check `orders[order_id][\"status\"]` before accepting."
+    solution:
+      main.py: *solution
+
+  - id: dispatch
+    title: Dispatch the nearest free rider
+    instructions: |
+      Riders send GPS every ~4 seconds over flaky mobile networks, so
+      updates can arrive **out of order**. An old position must never
+      overwrite a newer one.
+
+      1. `gps`: ignore an update whose `t` isn't newer than the stored one
+         (keep the rider's `busy` value when you update).
+      2. `dispatch`: pick the **nearest rider who isn't busy** and is within
+         **3 km** (ties go to the smaller rider id). Mark them busy, set the
+         order `ASSIGNED`, and log `assigned <id> -> <rider> (<d>km)` with 2
+         decimals. No candidate → `accepted <id>: waiting for rider`.
+         (The `dispatch <id>` command retries later.)
+    checks:
+      - type: program.io
+        title: Nearest free rider, using the freshest location
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "gps far 17.4800 78.3900 1\ngps near 17.4420 78.3520 1\ngps mid 17.4500 78.3600 1\norder k1 o1 17.4400 78.3500 0\naccept o1 30\norder k2 o2 17.4400 78.3500 31\naccept o2 40\nstatus o2\n", stdout: "created o1\nassigned o1 -> near (0.31km)\ncreated o2\nassigned o2 -> mid (1.54km)\no2: ASSIGNED rider=mid\n" }
+          - { name: out-of-order-gps, stdin: "gps r1 17.4400 78.3500 10\ngps r1 17.9000 78.9000 5\ngps r2 17.4450 78.3550 10\norder k o1 17.4400 78.3500 0\naccept o1 20\n", stdout: "created o1\nassigned o1 -> r1 (0.00km)\n", hidden: true }
+          - { name: busy-then-free, stdin: "gps r1 17.4400 78.3500 1\norder a o1 17.4400 78.3500 0\norder b o2 17.4400 78.3500 0\naccept o1 10\naccept o2 11\ndeliver o1\ndispatch o2\nstatus o2\n", stdout: "created o1\ncreated o2\nassigned o1 -> r1 (0.00km)\naccepted o2: waiting for rider\ndelivered o1\nassigned o2 -> r1 (0.00km)\no2: ASSIGNED rider=r1\n", hidden: true }
+          - { name: too-far, stdin: "gps r1 17.6000 78.6000 1\norder a o1 17.4400 78.3500 0\naccept o1 5\ngps r1 17.4410 78.3510 60\ndispatch o1\n", stdout: "created o1\naccepted o1: waiting for rider\nassigned o1 -> r1 (0.15km)\n", hidden: true }
+          - { name: tie, stdin: "gps rb 17.4410 78.3510 1\ngps ra 17.4410 78.3510 1\norder a o1 17.4400 78.3500 0\naccept o1 5\n", stdout: "created o1\nassigned o1 -> ra (0.15km)\n", hidden: true }
+    hints:
+      - "`gps`: `cur = riders.get(rider)`; `if cur is not None and t <= cur[\"t\"]: return`."
+      - "`dispatch`: loop `for rider in sorted(riders)`, skip busy ones, compute `km(...)`, keep the smallest distance within `MAX_KM` using a strict `<` (so the smaller id wins ties)."
+    solution:
+      main.py: *solution

@@ -1,0 +1,132 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: sd1-cursor-pagination
+  title: Offset vs cursor pagination
+  description: |
+    Page through a feed of posts twice: first with LIMIT/OFFSET, then with a
+    cursor (keyset pagination) that stays correct when posts share a
+    timestamp. Your queries also run against a hidden dataset.
+  tags: [system-design, api-design, sql, pagination]
+  difficulty: beginner
+  estimatedMinutes: 20
+runtime:
+  type: compile
+  language: sqlite
+  limits: { cpuSeconds: 2, wallSeconds: 5, memoryMiB: 128 }
+  prelude: |
+    CREATE TABLE posts (id INTEGER PRIMARY KEY, title TEXT NOT NULL, created_at TEXT NOT NULL);
+    INSERT INTO posts VALUES
+      (1, 'Hello world', '2026-10-01 09:00'),
+      (2, 'Why caches lie', '2026-10-02 10:00'),
+      (3, 'Load balancers 101', '2026-10-03 11:00'),
+      (4, 'Sharding without tears', '2026-10-04 12:00'),
+      (5, 'Queues everywhere', '2026-10-05 08:00'),
+      (6, 'The CAP theorem', '2026-10-05 08:00'),
+      (7, 'Rate limiting', '2026-10-06 09:30'),
+      (8, 'Idempotency keys', '2026-10-07 14:00'),
+      (9, 'CDNs explained', '2026-10-07 14:00'),
+      (10, 'Read replicas', '2026-10-08 16:00'),
+      (11, 'Consistent hashing', '2026-10-09 07:45'),
+      (12, 'Circuit breakers', '2026-10-10 18:20'),
+      (13, 'Tracing 101', '2026-10-11 10:10'),
+      (14, 'Canary deploys', '2026-10-12 12:00');
+    -- The last post the client saw on the previous page (the "cursor").
+    CREATE TABLE page_cursor (created_at TEXT NOT NULL, id INTEGER NOT NULL);
+    INSERT INTO page_cursor VALUES ('2026-10-07 14:00', 9);
+files:
+  - path: query.sql
+    main: true
+    content: |
+      -- Tables:
+      --   posts(id, title, created_at)          a feed, newest first
+      --   page_cursor(created_at, id)           one row: the last post the client already has
+      -- Write ONE query below. Press Run to see the result.
+      SELECT id, title, created_at FROM posts;
+ui:
+  layout: editor-output
+steps:
+  - id: offset
+    title: Page 3 with LIMIT and OFFSET
+    instructions: |
+      The feed shows **5 posts per page**, newest first. When two posts have
+      the same `created_at`, the one with the **higher id** comes first (it was
+      inserted later).
+
+      Return **page 3** (the 11th post onwards) as `id` and `title`, using
+      `ORDER BY`, `LIMIT` and `OFFSET`.
+
+      Page 3 is the last page, so it has fewer than 5 rows.
+    checks:
+      - type: sql.result_equals
+        id: visible-data
+        title: Page 3 of the feed
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: page-3, stdin: "", stdout: "4|Sharding without tears\n3|Load balancers 101\n2|Why caches lie\n1|Hello world\n" }
+      - type: sql.result_equals
+        id: hidden-data
+        title: Page 3 of another feed
+        compare: { trim: lines, ordered: true }
+        prelude: &other-feed |
+          CREATE TABLE posts (id INTEGER PRIMARY KEY, title TEXT NOT NULL, created_at TEXT NOT NULL);
+          INSERT INTO posts VALUES
+            (21, 'A', '2026-09-01 10:00'), (22, 'B', '2026-09-01 10:00'), (23, 'C', '2026-09-02 10:00'),
+            (24, 'D', '2026-09-03 10:00'), (25, 'E', '2026-09-03 10:00'), (26, 'F', '2026-09-03 10:00'),
+            (27, 'G', '2026-09-04 10:00'), (28, 'H', '2026-09-05 10:00'), (29, 'I', '2026-09-06 10:00'),
+            (30, 'J', '2026-09-07 10:00'), (31, 'K', '2026-09-07 10:00'), (32, 'L', '2026-09-08 10:00'),
+            (33, 'M', '2026-09-09 10:00'), (34, 'N', '2026-09-10 10:00'), (35, 'O', '2026-09-11 10:00'),
+            (36, 'P', '2026-09-12 10:00'), (37, 'Q', '2026-09-12 10:00');
+          CREATE TABLE page_cursor (created_at TEXT NOT NULL, id INTEGER NOT NULL);
+          INSERT INTO page_cursor VALUES ('2026-09-03 10:00', 26);
+        cases:
+          - { name: other-feed, stdin: "", stdout: "27|G\n26|F\n25|E\n24|D\n23|C\n", hidden: true }
+    hints:
+      - "Newest first, ties by id: `ORDER BY created_at DESC, id DESC`."
+      - "Page 3 skips the first two pages: `LIMIT 5 OFFSET 10`."
+    solution:
+      query.sql: |
+        SELECT id, title FROM posts
+        ORDER BY created_at DESC, id DESC
+        LIMIT 5 OFFSET 10;
+
+  - id: keyset
+    title: The next page from a cursor
+    instructions: |
+      Offsets break when new posts arrive between page loads: everything
+      shifts down and the reader sees duplicates. A **cursor** says "give me
+      what comes *after the last post I have*" instead.
+
+      Replace your query. Return the **5 posts that come after the cursor** in
+      `page_cursor`, as `id` and `title`, in feed order. Read the cursor from
+      the table with a subquery; don't type its values in.
+
+      The cursor sits **between two posts with the same timestamp**. A plain
+      `created_at < cursor` skips the second one. Compare `created_at` *and*
+      `id`.
+    checks:
+      - type: sql.result_equals
+        id: visible-data
+        title: 5 posts after the cursor
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: next-page, stdin: "", stdout: "8|Idempotency keys\n7|Rate limiting\n6|The CAP theorem\n5|Queues everywhere\n4|Sharding without tears\n" }
+      - type: sql.result_equals
+        id: hidden-data
+        title: Same query, different feed and cursor
+        compare: { trim: lines, ordered: true }
+        prelude: *other-feed
+        cases:
+          - { name: other-feed, stdin: "", stdout: "25|E\n24|D\n23|C\n22|B\n21|A\n", hidden: true }
+    hints:
+      - "A post comes after the cursor if it is **older**, or it has the **same time and a smaller id**."
+      - "`WHERE created_at < (SELECT created_at FROM page_cursor) OR (created_at = (SELECT created_at FROM page_cursor) AND id < (SELECT id FROM page_cursor))`"
+      - "Keep `ORDER BY created_at DESC, id DESC LIMIT 5` and drop the OFFSET."
+    solution:
+      query.sql: |
+        SELECT p.id, p.title
+        FROM posts p, page_cursor c
+        WHERE p.created_at < c.created_at
+           OR (p.created_at = c.created_at AND p.id < c.id)
+        ORDER BY p.created_at DESC, p.id DESC
+        LIMIT 5;

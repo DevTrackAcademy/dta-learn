@@ -1,0 +1,15 @@
+.head { justify-content: space-between; }
+.scenario { display: grid; gap: 0.6rem; }
+.scenario-text { margin: 0; font-size: 1.02rem; line-height: 1.5; }
+pre { margin: 0; padding: 0.7rem 0.9rem; border: 3px solid var(--dk-ink); border-radius: 12px; background: var(--dk-ink); color: var(--dk-paper); font-family: var(--dk-mono); font-size: 0.8rem; line-height: 1.6; overflow-x: auto; }
+code { font-family: var(--dk-mono); font-size: 0.85em; padding: 0 0.3em; border: 2px solid var(--dk-ink); border-radius: 6px; background: var(--dk-white); }
+.options { display: grid; gap: 0.6rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+.option { flex-direction: column; align-items: flex-start; gap: 0.2rem; text-align: left; padding: 0.7rem 0.85rem; min-height: 4.5rem; }
+.option .label { font-family: var(--dk-display); font-size: 0.98rem; }
+.option .desc { font-weight: 500; font-size: 0.78rem; opacity: 0.75; line-height: 1.35; }
+.option .meter { display: flex; gap: 3px; margin-top: 0.25rem; }
+.option .meter i { width: 14px; height: 6px; border: 1.5px solid var(--dk-ink); border-radius: 3px; background: var(--dk-white); }
+.option .meter i.on { background: var(--dk-orange); }
+.option.dk-bad { opacity: 0.75; }
+.why { margin: 0; min-height: 1.5rem; font-size: 0.92rem; }
+.why.ok { color: #0b6b47; }

@@ -1,0 +1,5 @@
+{
+  "title": "Cache-aside simulator",
+  "description": "400 requests for 20 menu items with skewed popularity hit an LRU cache in front of a database; every 12th request changes a price. Tune cache size and TTL, toggle delete-on-write, and watch the hit rate, database reads and stale prices. Props: { size, ttl (0-6 index), invalidate, goal: { hitRate, maxSize } }. Session outcomes: correct, stale-reads, low-hit-rate, too-big. Uses the session kit.",
+  "default_props": { "size": 6, "ttl": 3, "invalidate": false }
+}

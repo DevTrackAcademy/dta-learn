@@ -1,0 +1,206 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: sd1-capacity-estimator
+  title: Back-of-envelope capacity estimator
+  description: |
+    Turn product numbers into engineering numbers. Write the three functions
+    every design starts with: requests per second, servers to provision, and
+    storage per year. Hidden tests use other products' numbers.
+  tags: [system-design, estimation, python]
+  difficulty: beginner
+  estimatedMinutes: 20
+runtime:
+  type: compile
+  language: python3
+  limits: { cpuSeconds: 2, wallSeconds: 5, memoryMiB: 128 }
+files:
+  - path: main.py
+    main: true
+    content: |
+      import sys
+
+      SECONDS_PER_DAY = 86_400
+
+
+      def ceil_div(a, b):
+          """Integer division that rounds UP: ceil_div(7, 2) == 4."""
+          return -(-a // b)
+
+
+      def avg_and_peak_qps(dau, requests_per_user, peak_factor):
+          """Step 1. Return (avg_qps, peak_qps), each rounded UP to a whole number.
+
+          avg_qps  = dau * requests_per_user / 86,400
+          peak_qps = dau * requests_per_user * peak_factor / 86,400
+          """
+          # TODO
+          return 0, 0
+
+
+      def servers_needed(peak_qps, qps_per_server, headroom_pct):
+          """Step 2. How many servers to provision.
+
+          Each server may only run at (100 - headroom_pct)% of its capacity, so
+          there is room to absorb a spike or the loss of a machine. Round UP.
+          Never return fewer than 2: one server is a single point of failure.
+          """
+          # TODO
+          return 0
+
+
+      def storage_gb_per_year(users, items_per_day, bytes_per_item, replicas):
+          """Step 3. Storage needed for one year of data, in GB (1 GB = 10**9 bytes), rounded UP.
+
+          bytes = users * items_per_day * bytes_per_item * 365 * replicas
+          """
+          # TODO
+          return 0
+
+
+      # ── Input/output is done for you. Each input line is one command. ──
+      for line in sys.stdin:
+          parts = line.split()
+          if not parts:
+              continue
+          cmd, args = parts[0], [int(x) for x in parts[1:]]
+          if cmd == "qps":
+              avg, peak = avg_and_peak_qps(*args)
+              print(f"avg={avg} peak={peak}")
+          elif cmd == "servers":
+              print(f"servers={servers_needed(*args)}")
+          elif cmd == "storage":
+              print(f"storage_gb={storage_gb_per_year(*args)}")
+ui:
+  layout: editor-output
+steps:
+  - id: explore
+    title: Read the starter
+    instructions: |
+      Press **Run** with this input in the stdin box and read the output:
+
+      ```text
+      qps 50000000 20 3
+      servers 34723 2000 30
+      storage 1000000 10 500 3
+      ```
+
+      Every line is one command. All three functions return `0` for now. In
+      the next steps you'll fill them in. The I/O code at the bottom is done
+      for you; only edit the three functions.
+  - id: qps
+    title: Requests per second
+    instructions: |
+      Fill in `avg_and_peak_qps(dau, requests_per_user, peak_factor)`.
+
+      A day has **86,400 seconds**. Daily requests ÷ 86,400 is the *average*
+      QPS. Traffic isn't flat, so multiply by the peak factor to get the peak
+      you must survive. Round both **up** with `ceil_div`.
+
+      | Input | Output |
+      | --- | --- |
+      | `qps 50000000 20 3` | `avg=11575 peak=34723` |
+    checks:
+      - type: program.io
+        title: QPS for four products
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "qps 50000000 20 3\n", stdout: "avg=11575 peak=34723\n" }
+          - { name: small-app, stdin: "qps 10000 30 2\n", stdout: "avg=4 peak=7\r\n", hidden: true }
+          - { name: exact-division, stdin: "qps 86400 10 4\n", stdout: "avg=10 peak=40\r\n", hidden: true }
+          - { name: huge, stdin: "qps 500000000 40 3\n", stdout: "avg=231482 peak=694445\r\n", hidden: true }
+    hints:
+      - "Daily requests are `dau * requests_per_user`. Divide that by `SECONDS_PER_DAY`."
+      - "Multiply by `peak_factor` **before** dividing, so you only round once: `ceil_div(daily * peak_factor, SECONDS_PER_DAY)`."
+    solution:
+      main.py: &solution |
+        import sys
+
+        SECONDS_PER_DAY = 86_400
+
+
+        def ceil_div(a, b):
+            return -(-a // b)
+
+
+        def avg_and_peak_qps(dau, requests_per_user, peak_factor):
+            daily = dau * requests_per_user
+            return ceil_div(daily, SECONDS_PER_DAY), ceil_div(daily * peak_factor, SECONDS_PER_DAY)
+
+
+        def servers_needed(peak_qps, qps_per_server, headroom_pct):
+            usable = qps_per_server * (100 - headroom_pct)  # capacity x 100, to stay in integers
+            return max(2, ceil_div(peak_qps * 100, usable))
+
+
+        def storage_gb_per_year(users, items_per_day, bytes_per_item, replicas):
+            total = users * items_per_day * bytes_per_item * 365 * replicas
+            return ceil_div(total, 10**9)
+
+
+        for line in sys.stdin:
+            parts = line.split()
+            if not parts:
+                continue
+            cmd, args = parts[0], [int(x) for x in parts[1:]]
+            if cmd == "qps":
+                avg, peak = avg_and_peak_qps(*args)
+                print(f"avg={avg} peak={peak}")
+            elif cmd == "servers":
+                print(f"servers={servers_needed(*args)}")
+            elif cmd == "storage":
+                print(f"storage_gb={storage_gb_per_year(*args)}")
+  - id: servers
+    title: Servers to provision
+    instructions: |
+      Fill in `servers_needed(peak_qps, qps_per_server, headroom_pct)`.
+
+      A server rated for 2,000 QPS should not run at 2,000 QPS: with 30%
+      headroom it may only take **1,400**. Divide the peak by that usable
+      capacity and round **up**. Then apply the rule that removes a single point of
+      failure: **at least 2 servers**.
+
+      | Input | Output |
+      | --- | --- |
+      | `servers 34723 2000 30` | `servers=25` |
+      | `servers 10 2000 30` | `servers=2` |
+    checks:
+      - type: program.io
+        title: Server counts with headroom
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "servers 34723 2000 30\nservers 10 2000 30\n", stdout: "servers=25\nservers=2\n" }
+          - { name: no-headroom, stdin: "servers 9000 3000 0\n", stdout: "servers=3\r\n", hidden: true }
+          - { name: half-headroom, stdin: "servers 30001 1000 50\n", stdout: "servers=61\r\n", hidden: true }
+          - { name: tiny-load, stdin: "servers 1 10000 20\n", stdout: "servers=2\r\n", hidden: true }
+    hints:
+      - "Usable capacity per server is `qps_per_server * (100 - headroom_pct) / 100`."
+      - "Stay in integers: `ceil_div(peak_qps * 100, qps_per_server * (100 - headroom_pct))`, then `max(2, …)`."
+    solution:
+      main.py: *solution
+  - id: storage
+    title: Storage per year
+    instructions: |
+      Fill in `storage_gb_per_year(users, items_per_day, bytes_per_item, replicas)`.
+
+      Storage per year = users × items per day × item size × 365, and every
+      copy (replica) costs the same again. Return **GB** (10⁹ bytes), rounded
+      **up**.
+
+      | Input | Output |
+      | --- | --- |
+      | `storage 1000000 10 500 3` | `storage_gb=5475` |
+    checks:
+      - type: program.io
+        title: Yearly storage
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "storage 1000000 10 500 3\n", stdout: "storage_gb=5475\n" }
+          - { name: chat-app, stdin: "storage 20000000 40 200 3\n", stdout: "storage_gb=175200\r\n", hidden: true }
+          - { name: rounds-up, stdin: "storage 1 1 1 1\n", stdout: "storage_gb=1\r\n", hidden: true }
+          - { name: photos, stdin: "storage 5000000 2 2000000 2\n", stdout: "storage_gb=14600000\r\n", hidden: true }
+    hints:
+      - "Multiply all five numbers together (users, items per day, bytes per item, 365, replicas)."
+      - "`ceil_div(total_bytes, 10**9)`. Even one byte needs 1 GB of space here."
+    solution:
+      main.py: *solution

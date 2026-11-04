@@ -13,7 +13,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ ite
     const loaded = await loadItemForViewer(viewer, itemId);
     if (!loaded || !loaded.canView) throw new HttpError(404, "Item not found");
     if (!loaded.access.enrolled) throw new HttpError(403, "Enroll in the course to track progress");
-    if (loaded.item.kind !== "article") throw new HttpError(400, "Only articles are completed manually. Labs and quizzes complete when you pass them.");
+    if (loaded.item.kind !== "article") throw new HttpError(400, "Only articles are completed manually. Labs, quizzes and interactive sessions complete when you finish them.");
 
     const outcome = await completeItem(viewer.user.id, loaded.item, { evidence: "self" });
     return Response.json(outcome);

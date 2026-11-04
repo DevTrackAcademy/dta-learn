@@ -10,6 +10,8 @@ import type { Interactive, InteractiveVersion } from "@/lib/types";
  *
  *   /embed/interactives/<id>                 → 302 to the current version's entry page
  *   /embed/interactives/<id>/v<n>/<path>     → one file of version n (immutable, cached for a year)
+ *   /embed/interactives/<id>?bridge=2        → same, under v<n>-b2/: interactive sessions use this so a
+ *                                              copy cached before bridge v2 shipped is never reused
  *
  * `code` versions render their entry page as one self-contained document.
  * `bundle` versions stream files from S3; HTML pages get the props bridge injected.
@@ -23,7 +25,7 @@ const IMMUTABLE = "public, max-age=31536000, immutable";
 // this route are cross-origin requests.
 const BASE_HEADERS = { "Access-Control-Allow-Origin": "*", "X-Content-Type-Options": "nosniff" };
 
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string; path?: string[] }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ id: string; path?: string[] }> }) {
   const { id, path = [] } = await params;
   if (!UUID.test(id)) return unavailable();
   const admin = createAdminClient();
@@ -35,11 +37,15 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     if (!v) return unavailable();
     return new Response(null, {
       status: 302,
-      headers: { ...BASE_HEADERS, Location: `/embed/interactives/${id}/v${v.version}/${v.entry.split("/").map(encodeURIComponent).join("/")}`, "Cache-Control": "no-store" },
+      headers: {
+        ...BASE_HEADERS,
+        Location: `/embed/interactives/${id}/v${v.version}${bridgeSuffix(request)}/${v.entry.split("/").map(encodeURIComponent).join("/")}`,
+        "Cache-Control": "no-store",
+      },
     });
   }
 
-  const n = /^v(\d{1,6})$/.exec(path[0])?.[1];
+  const n = /^v(\d{1,6})(?:-b2)?$/.exec(path[0])?.[1];
   if (!n) return unavailable();
   const [{ data: interactive }, { data: v }] = await Promise.all([
     admin.from("interactives").select("kind").eq("id", id).maybeSingle<Pick<Interactive, "kind">>(),
@@ -71,6 +77,11 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   if (object.contentLength != null) headers["Content-Length"] = String(object.contentLength);
   if (object.etag) headers.ETag = object.etag;
   return new Response(object.body, { headers });
+}
+
+/** "?bridge=2" → "-b2": a separate cache key for documents served with bridge v2. */
+function bridgeSuffix(request: Request): string {
+  return new URL(request.url).searchParams.get("bridge") === "2" ? "-b2" : "";
 }
 
 function unavailable(status = 404, message = "This animation isn't available. It may have been removed or not published yet.") {

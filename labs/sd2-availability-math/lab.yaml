@@ -1,0 +1,183 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: sd2-availability-math
+  title: Availability maths for real architectures
+  description: |
+    Calculate the availability of a request path the way senior engineers
+    do: dependencies in series multiply, replicas in parallel protect you,
+    and an SLO becomes an error budget in minutes you can spend.
+  tags: [system-design, availability, slo, python]
+  difficulty: intermediate
+  estimatedMinutes: 20
+runtime:
+  type: compile
+  language: python3
+  limits: { cpuSeconds: 2, wallSeconds: 5, memoryMiB: 128 }
+files:
+  - path: main.py
+    main: true
+    content: |
+      import sys
+
+      MINUTES_PER_YEAR = 365 * 24 * 60   # 525,600
+
+
+      def component(availability_pct, replicas):
+          """Step 2. Availability (as a FRACTION, e.g. 0.999) of `replicas` independent copies,
+          where the component is up if AT LEAST ONE copy is up.  1 - (1 - a)^n"""
+          # TODO (for now this ignores replicas)
+          return availability_pct / 100
+
+
+      def path(components):
+          """Step 1. A request needs EVERY component on its path, so the fractions multiply.
+          `components` is a list of (availability_pct, replicas). Return a fraction."""
+          # TODO
+          return 1.0
+
+
+      def error_budget(slo_pct, days, bad_minutes):
+          """Step 3. Return (budget_minutes, remaining_minutes) for an SLO over a window of `days`."""
+          # TODO
+          return 0.0, 0.0
+
+
+      # ── Input/output is done for you ──
+      # system lb:99.99 app:99.9x3 db:99.95x2   (name:availability, optionally xN replicas)
+      # budget <slo_pct> <days> <bad_minutes>
+      for line in sys.stdin:
+          p = line.split()
+          if not p:
+              continue
+          if p[0] == "system":
+              parts = []
+              for item in p[1:]:
+                  avail = item.split(":")[1]
+                  pct, _, n = avail.partition("x")
+                  parts.append((float(pct), int(n) if n else 1))
+              a = path(parts)
+              print(f"availability={a * 100:.4f}% downtime={(1 - a) * MINUTES_PER_YEAR:.1f} min/year")
+          elif p[0] == "budget":
+              budget, left = error_budget(float(p[1]), int(p[2]), float(p[3]))
+              print(f"budget={budget:.1f} remaining={left:.1f}")
+ui:
+  layout: editor-output
+steps:
+  - id: series
+    title: Dependencies in series multiply
+    instructions: |
+      A request to `GET /orders` passes a load balancer (99.99%), an app
+      server (99.9%) and a database (99.95%). It succeeds only if **all
+      three** are up, so the availabilities **multiply**: the whole is
+      always worse than its weakest part.
+
+      Fill in `path(components)`: multiply `component(pct, replicas)` for
+      every component.
+
+      | Input | Output |
+      | --- | --- |
+      | `system lb:99.99 app:99.9 db:99.95` | `availability=99.8401% downtime=840.6 min/year` |
+    checks:
+      - type: program.io
+        title: Serial availability
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "system lb:99.99 app:99.9 db:99.95\n", stdout: "availability=99.8401% downtime=840.6 min/year\n" }
+          - { name: ten-services, stdin: "system a:99.9 b:99.9 c:99.9 d:99.9 e:99.9 f:99.9 g:99.9 h:99.9 i:99.9 j:99.9\n", stdout: "availability=99.0045% downtime=5232.4 min/year\n", hidden: true }
+          - { name: single, stdin: "system only:99.5\n", stdout: "availability=99.5000% downtime=2628.0 min/year\n", hidden: true }
+    hints:
+      - "Start with `total = 1.0` and multiply by `component(pct, n)` for each `(pct, n)` in `components`."
+    solution:
+      main.py: &solution |
+        import sys
+
+        MINUTES_PER_YEAR = 365 * 24 * 60
+
+
+        def component(availability_pct, replicas):
+            down = 1 - availability_pct / 100
+            return 1 - down ** replicas
+
+
+        def path(components):
+            total = 1.0
+            for pct, n in components:
+                total *= component(pct, n)
+            return total
+
+
+        def error_budget(slo_pct, days, bad_minutes):
+            budget = (1 - slo_pct / 100) * days * 24 * 60
+            return budget, budget - bad_minutes
+
+
+        for line in sys.stdin:
+            p = line.split()
+            if not p:
+                continue
+            if p[0] == "system":
+                parts = []
+                for item in p[1:]:
+                    avail = item.split(":")[1]
+                    pct, _, n = avail.partition("x")
+                    parts.append((float(pct), int(n) if n else 1))
+                a = path(parts)
+                print(f"availability={a * 100:.4f}% downtime={(1 - a) * MINUTES_PER_YEAR:.1f} min/year")
+            elif p[0] == "budget":
+                budget, left = error_budget(float(p[1]), int(p[2]), float(p[3]))
+                print(f"budget={budget:.1f} remaining={left:.1f}")
+
+  - id: parallel
+    title: Redundancy in parallel
+    instructions: |
+      Three app servers behind a load balancer: the tier is down only if
+      **all three** are down at once. If one copy is down with probability
+      `(1 − a)`, all `n` independent copies are down with `(1 − a)ⁿ`.
+
+      Fill in `component(pct, replicas)` to return `1 − (1 − a)ⁿ` (with `a`
+      as a fraction). Notice how much a second database replica buys you.
+
+      | Input | Output |
+      | --- | --- |
+      | `system lb:99.99 app:99.9x3 db:99.95x2` | `availability=99.9900% downtime=52.7 min/year` |
+    checks:
+      - type: program.io
+        title: Replicas raise availability
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "system lb:99.99 app:99.9x3 db:99.95x2\n", stdout: "availability=99.9900% downtime=52.7 min/year\n" }
+          - { name: flaky-but-many, stdin: "system worker:90x4\n", stdout: "availability=99.9900% downtime=52.6 min/year\n", hidden: true }
+          - { name: mixed, stdin: "system cdn:99.9x2 gw:99.95 svc:99x3 cache:99.9 db:99.9x2\n", stdout: "availability=99.8498% downtime=789.7 min/year\n", hidden: true }
+    hints:
+      - "`down = 1 - availability_pct / 100`."
+      - "`return 1 - down ** replicas`"
+    solution:
+      main.py: *solution
+
+  - id: budget
+    title: From SLO to error budget
+    instructions: |
+      An SLO of 99.9% over 30 days lets you be "bad" for 0.1% of the window:
+      `0.001 × 30 × 24 × 60 = 43.2 minutes`. That's your **error budget**.
+      Spend it on deploys and experiments; when it runs out, slow down.
+
+      Fill in `error_budget(slo_pct, days, bad_minutes)`. Return the budget in
+      minutes and what's left after `bad_minutes` (it can go negative).
+
+      | Input | Output |
+      | --- | --- |
+      | `budget 99.9 30 30` | `budget=43.2 remaining=13.2` |
+    checks:
+      - type: program.io
+        title: Budgets for different SLOs and windows
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "budget 99.9 30 30\n", stdout: "budget=43.2 remaining=13.2\n" }
+          - { name: four-nines, stdin: "budget 99.99 30 1\nbudget 99.99 365 60\n", stdout: "budget=4.3 remaining=3.3\nbudget=52.6 remaining=-7.4\n", hidden: true }
+          - { name: overspent, stdin: "budget 99.5 7 80\n", stdout: "budget=50.4 remaining=-29.6\n", hidden: true }
+    hints:
+      - "Minutes in the window: `days * 24 * 60`."
+      - "`budget = (1 - slo_pct / 100) * window_minutes`; remaining is `budget - bad_minutes`."
+    solution:
+      main.py: *solution

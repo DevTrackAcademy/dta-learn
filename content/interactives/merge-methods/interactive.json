@@ -1,0 +1,5 @@
+{
+  "title": "Merge, squash or rebase?",
+  "description": "A pull request with three commits. For each team rule the learner picks a merge button and sees the history it leaves on main. Session outcomes: correct, chose-merge, chose-squash, chose-rebase. Uses the session kit.",
+  "default_props": {}
+}

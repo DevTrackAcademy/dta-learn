@@ -1,0 +1,21 @@
+.story p { margin: 0.25rem 0 0; font-size: 0.92rem; }
+.areas { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 0.6rem; align-items: stretch; }
+.arrow { align-self: center; font-size: 1.4rem; font-weight: 700; opacity: 0.45; }
+.dk-zone { min-height: 9rem; }
+.cmd { display: inline-block; margin-left: 0.35rem; padding: 0 0.35rem; border: 2px solid var(--dk-ink); border-radius: 6px; background: var(--dk-white); letter-spacing: 0; text-transform: none; font-size: 0.65rem; }
+.dot { width: 0.6rem; height: 0.6rem; border-radius: 999px; border: 2px solid var(--dk-ink); }
+.dot.mod { background: var(--dk-yellow); }
+.dot.new { background: var(--dk-sky); }
+.repo { box-shadow: none; }
+.commits { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.commit { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; padding: 0.35rem 0.55rem; border: 2px solid var(--dk-ink); border-radius: 10px; background: var(--dk-paper); font-size: 0.8rem; }
+.commit.new { background: var(--dk-mint); }
+.hash { font-family: var(--dk-mono); font-weight: 700; font-size: 0.72rem; }
+.file { font-family: var(--dk-mono); font-size: 0.68rem; border: 1.5px solid var(--dk-ink); border-radius: 6px; padding: 0 0.3rem; background: var(--dk-white); }
+.status { font-size: 0.8rem; opacity: 0.75; }
+.tip { margin: 0; font-size: 0.72rem; opacity: 0.6; }
+.dk-token.gone { opacity: 0; transform: translateX(40px) scale(0.8); transition: opacity 320ms, transform 320ms; }
+@media (max-width: 640px) {
+  .areas { grid-template-columns: 1fr; }
+  .arrow { transform: rotate(90deg); justify-self: center; }
+}

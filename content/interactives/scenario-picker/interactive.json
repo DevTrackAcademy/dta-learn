@@ -1,0 +1,15 @@
+{
+  "title": "Scenario picker",
+  "description": "Reusable: one situation at a time, the learner picks the best option and sees why. Configure everything with props: { eyebrow, options: [{ id, label, desc }], ranked, rounds: [{ scenario, code, answer, why, options }] }. Session outcomes: correct, chose:<optionId>, or too-much / too-little when ranked is true. Uses the session kit.",
+  "default_props": {
+    "eyebrow": "Pick the best fit",
+    "ranked": false,
+    "options": [
+      { "id": "a", "label": "Option A", "desc": "What A does" },
+      { "id": "b", "label": "Option B", "desc": "What B does" }
+    ],
+    "rounds": [
+      { "scenario": "A situation where **B** is the right choice.", "answer": "b", "why": "Because B does exactly this." }
+    ]
+  }
+}

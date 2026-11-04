@@ -7,6 +7,7 @@ import { requireStaff } from "@/lib/auth";
 import { getOutline } from "@/lib/catalog";
 import { StudioError, assertCourseEditor } from "@/lib/studio";
 import { createAdminClient } from "@/lib/supabase/server";
+import { getSessionsSettings } from "@/lib/settings";
 
 export const metadata: Metadata = { title: "Studio · Course builder" };
 
@@ -20,7 +21,7 @@ export default async function CourseBuilder({ params }: { params: Promise<{ id: 
     if (e instanceof StudioError) notFound();
     throw e;
   }
-  const outline = await getOutline(course.id);
+  const [outline, sessions] = await Promise.all([getOutline(course.id), getSessionsSettings()]);
   const labIds = outline.flatMap((s) => s.items.map((i) => i.lab_id)).filter(Boolean) as string[];
   const { data: labs } = labIds.length ? await createAdminClient().from("labs").select("id, title, runtime_type").in("id", labIds) : { data: [] };
   const labTitles = Object.fromEntries(((labs ?? []) as { id: string; title: string; runtime_type: "terminal" | "compile" }[]).map((l) => [l.id, { title: l.title, runtime: l.runtime_type }]));
@@ -36,7 +37,7 @@ export default async function CourseBuilder({ params }: { params: Promise<{ id: 
       <div className="grid gap-10 2xl:grid-cols-[1fr_1fr]">
         <section className="space-y-4">
           <Eyebrow>Outline · sections & items</Eyebrow>
-          <OutlineEditor courseId={course.id} outline={outline} labTitles={labTitles} />
+          <OutlineEditor courseId={course.id} outline={outline} labTitles={labTitles} sessionsEnabled={sessions.enabled} />
         </section>
         <section className="space-y-4">
           <Eyebrow>Course details</Eyebrow>

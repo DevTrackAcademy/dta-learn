@@ -1,0 +1,5 @@
+{
+  "title": "Queue and workers",
+  "description": "Orders flow through a queue to a pool of workers. Add a dinner rush, change the worker count, and see the backlog and the oldest message's age; add a poison message and a dead-letter queue. Props: { workers, poison, dlq, goal: { deadline } }. With a goal the rush arrives automatically. Session outcomes: correct, poison-blocks, backlog-grows, too-many. Uses the session kit.",
+  "default_props": { "workers": 3, "poison": false, "dlq": false }
+}

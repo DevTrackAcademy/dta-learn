@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { buildPreviewDocument, extensionOf, type WebFile } from "@/lib/labs/web-preview";
+import { KIT_CSS, KIT_FILES, KIT_JS } from "@/lib/interactives/kit";
 
 /**
  * Interactive animations (supabase/migrations/…_interactives.sql) are data:
@@ -117,6 +118,22 @@ function scriptJson(value: unknown): string {
  *
  * page → frame  { type: "dta:props", props }
  * frame → page  { type: "dta:ready" } and { type: "dta:resize", height }
+ *
+ * v2 (interactive sessions, course-design.md §8.6). Inert outside a session
+ * player: `available` stays false and messages are queued, never delivered.
+ *
+ *   DTA.session.available       true once a session player has initialised the scene
+ *   DTA.session.state           what this scene saved earlier (or null)
+ *   DTA.session.hintsUsed       how many hints the learner has revealed
+ *   DTA.session.save(state)     persist JSON state for this scene (≤ 16 KB)
+ *   DTA.session.attempt({ outcome, correct, detail })   show the author's feedback for `outcome`
+ *   DTA.session.progress(0..1)  fill the scene's progress segment
+ *   DTA.session.complete({ outcome, score })            finish the scene (unlocks Continue)
+ *   DTA.session.onInit(fn)      fn(session) once the player has sent the saved state
+ *   DTA.session.onHint(fn)      fn(index, text) when the learner reveals a hint
+ *
+ * page → frame  { type: "dta:session-init", state, hintsUsed } and { type: "dta:hint", index, text }
+ * frame → page  { type: "dta:save" | "dta:attempt" | "dta:progress" | "dta:complete", … }
  */
 const BRIDGE = `
 (function () {
@@ -124,8 +141,25 @@ const BRIDGE = `
   function merge(p) { var o = {}, k; for (k in DEFAULTS) o[k] = DEFAULTS[k]; if (p) for (k in p) o[k] = p[k]; return o; }
   function height() { try { parent.postMessage({ type: "dta:resize", height: Math.ceil(document.documentElement.getBoundingClientRect().height) }, "*"); } catch (e) {} }
   window.DTA = { props: merge(null), onProps: function (fn) { listeners.push(fn); fn(window.DTA.props); }, resize: height };
+  var queue = [], initFns = [], hintFns = [];
+  function each(list, a, b) { list.forEach(function (fn) { try { fn(a, b); } catch (err) { console.error(err); } }); }
+  function post(m) { try { parent.postMessage(m, "*"); } catch (e) { console.error(e); } }
+  function send(m) { if (S.available) post(m); else if (queue.length < 50) queue.push(m); }
+  var S = window.DTA.session = {
+    available: false, state: null, hintsUsed: 0,
+    save: function (state) { S.state = state; send({ type: "dta:save", state: state }); },
+    attempt: function (r) { r = r || {}; send({ type: "dta:attempt", outcome: r.outcome == null ? "" : String(r.outcome), correct: !!r.correct, detail: r.detail }); },
+    progress: function (v) { send({ type: "dta:progress", value: Number(v) || 0 }); },
+    complete: function (r) { r = r || {}; send({ type: "dta:complete", outcome: r.outcome == null ? "" : String(r.outcome), score: typeof r.score === "number" ? r.score : null }); },
+    onInit: function (fn) { if (S.available) each([fn], S); else initFns.push(fn); },
+    onHint: function (fn) { hintFns.push(fn); }
+  };
   window.addEventListener("message", function (e) {
-    if (e.source !== window.parent || !e.data || e.data.type !== "dta:props") return;
+    if (e.source !== window.parent || !e.data) return;
+    var d = e.data;
+    if (d.type === "dta:session-init") { S.available = true; S.state = d.state == null ? null : d.state; S.hintsUsed = d.hintsUsed || 0; queue.splice(0).forEach(post); each(initFns.splice(0), S); return; }
+    if (d.type === "dta:hint" && S.available) { S.hintsUsed = (d.index || 0) + 1; each(hintFns, d.index || 0, d.text); return; }
+    if (d.type !== "dta:props") return;
     window.DTA.props = merge(e.data.props);
     listeners.forEach(function (fn) { try { fn(window.DTA.props); } catch (err) { console.error(err); } });
   });
@@ -166,10 +200,24 @@ export interface CodeVersionInput {
   default_props: Record<string, unknown>;
 }
 
+/**
+ * The optional session kit as virtual files: a page that links dta-kit.js or
+ * dta-kit.css gets them inlined unless the animation has its own file of that
+ * name. Animations that don't link them are bundled exactly as before.
+ */
+export function withKitFiles(files: WebFile[]): WebFile[] {
+  const has = new Set(files.map((f) => f.path));
+  const wants = (name: string) => !has.has(name) && files.some((f) => /\.html?$/i.test(f.path) && f.content.includes(name));
+  const extra: WebFile[] = [];
+  if (wants(KIT_FILES.js)) extra.push({ path: KIT_FILES.js, content: KIT_JS });
+  if (wants(KIT_FILES.css)) extra.push({ path: KIT_FILES.css, content: KIT_CSS });
+  return extra.length ? [...files, ...extra] : files;
+}
+
 /** One self-contained HTML document for a `code` animation. */
 export function buildCodeDocument(v: CodeVersionInput, token = "interactive"): string {
   const head = [bridgeScript(v.default_props), importMapScript(v.packages), v.tailwind ? `<script src="${TAILWIND_BROWSER_URL}"></script>` : ""].join("");
-  return buildPreviewDocument(v.files, v.entry, { token, head }).html;
+  return buildPreviewDocument(withKitFiles(v.files), v.entry, { token, head }).html;
 }
 
 /** Put the bridge first in an uploaded bundle's HTML page. */

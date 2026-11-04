@@ -1,0 +1,253 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: sd1-auth-guard
+  title: Guard an API with signed tokens and ownership checks
+  description: |
+    Write the guard in front of GET /orders/:id. First verify signed,
+    expiring tokens (401), then check that the caller owns the order (403),
+    which closes the classic IDOR hole. Admins can read any order.
+  tags: [system-design, security, authentication, authorization, python]
+  difficulty: intermediate
+  estimatedMinutes: 25
+runtime:
+  type: compile
+  language: python3
+  limits: { cpuSeconds: 2, wallSeconds: 5, memoryMiB: 128 }
+files:
+  - path: main.py
+    main: true
+    content: |
+      import hashlib
+      import hmac
+      import sys
+
+      SECRET = b"lab-signing-key"   # only the server knows this
+
+
+      def signature(payload):
+          """HMAC-SHA256 of the payload with the server's secret (first 16 hex characters)."""
+          return hmac.new(SECRET, payload.encode(), hashlib.sha256).hexdigest()[:16]
+
+
+      def issue_token(user, role, expires):
+          """Done for you: what the login endpoint hands out. Format: user.role.expires.signature"""
+          payload = f"{user}.{role}.{expires}"
+          return f"{payload}.{signature(payload)}"
+
+
+      def verify(token, now):
+          """Step 1. Return (user, role) if the token is genuine and unexpired, else None.
+
+          A token is valid only if ALL of these hold:
+            - it has exactly 4 dot-separated parts
+            - its signature matches signature("user.role.expires")  (use hmac.compare_digest)
+            - now < expires
+          """
+          parts = token.split(".")
+          return parts[0], parts[1]
+
+
+      def authorize(user, role, order_id):
+          """Steps 2-3. Return the HTTP status for this caller reading this order.
+          404 if the order doesn't exist, 403 if the caller may not see it, 200 if they may.
+          Step 3: role "admin" may read any order that exists."""
+          return 200
+
+
+      orders = {}   # order_id -> owner user
+
+
+      def handle_get(order_id, token, now):
+          if token is None:
+              return "401"
+          who = verify(token, now)
+          if who is None:
+              return "401"
+          status = authorize(who[0], who[1], order_id)
+          return f"200 {order_id}" if status == 200 else str(status)
+
+
+      # ── Input/output is done for you ──
+      # order <id> <owner> | login <name> <user> <role> <expires> | tamper <name> <from> <new-role>
+      # raw <name> <token> | GET <order_id> <token-name or -> <now>
+      tokens = {}
+      for line in sys.stdin:
+          p = line.split()
+          if not p:
+              continue
+          if p[0] == "order":
+              orders[p[1]] = p[2]
+          elif p[0] == "login":
+              tokens[p[1]] = issue_token(p[2], p[3], int(p[4]))
+          elif p[0] == "tamper":
+              user, _role, expires, sig = tokens[p[2]].split(".")
+              tokens[p[1]] = f"{user}.{p[3]}.{expires}.{sig}"   # changed role, kept the old signature
+          elif p[0] == "raw":
+              tokens[p[1]] = p[2]
+          elif p[0] == "GET":
+              token = None if p[2] == "-" else tokens[p[2]]
+              print(handle_get(p[1], token, int(p[3])))
+ui:
+  layout: editor-output
+steps:
+  - id: explore
+    title: Break in without trying
+    instructions: |
+      Run this input. `ben` has a real token, and `forged` was typed by hand
+      with a made-up signature:
+
+      ```text
+      order o1 asha
+      login ben ben user 1000
+      raw forged asha.admin.9999.0000000000000000
+      GET o1 ben 10
+      GET o1 forged 10
+      ```
+
+      Both requests read Asha's order. The guard trusts whatever the token
+      says, and never checks who owns the order.
+  - id: authenticate
+    title: Verify the token (401)
+    instructions: |
+      **Authentication** answers *who are you?* Fill in `verify(token, now)`
+      so it returns `None` (→ **401 Unauthorized**) unless:
+
+      1. the token has exactly 4 parts,
+      2. the signature matches `signature(f"{user}.{role}.{expires}")`.
+         Compare with `hmac.compare_digest`, which takes the same time
+         whether the first or last character differs,
+      3. it hasn't expired: `now < int(expires)`.
+
+      Changing the role in a token without the secret breaks the signature.
+      That's what makes a signed token trustworthy.
+    checks:
+      - type: program.io
+        title: Forged, tampered and expired tokens are rejected
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "order o1 asha\nlogin a asha user 1000\nraw forged asha.admin.9999.0000000000000000\nGET o1 a 10\nGET o1 forged 10\nGET o1 - 10\n", stdout: "200 o1\n401\n401\n" }
+          - { name: tampered-role, stdin: "order o1 asha\nlogin a asha user 1000\ntamper evil a admin\nGET o1 evil 10\n", stdout: "401\n", hidden: true }
+          - { name: expired, stdin: "order o1 asha\nlogin a asha user 100\nGET o1 a 99\nGET o1 a 100\nGET o1 a 500\n", stdout: "200 o1\n401\n401\n", hidden: true }
+          - { name: malformed, stdin: "order o1 asha\nraw x garbage\nraw y a.b.c\nraw z a.b.c.d.e\nGET o1 x 1\nGET o1 y 1\nGET o1 z 1\n", stdout: "401\n401\n401\n", hidden: true }
+    hints:
+      - "`parts = token.split(\".\")`, then `if len(parts) != 4: return None`."
+      - "`expected = signature(f\"{user}.{role}.{expires}\")` and `if not hmac.compare_digest(expected, sig): return None`."
+      - "`expires` is text inside the token: compare `now < int(expires)` (an `expires` that isn't a number is just a bad token)."
+    solution:
+      main.py: &solution |
+        import hashlib
+        import hmac
+        import sys
+
+        SECRET = b"lab-signing-key"
+
+
+        def signature(payload):
+            return hmac.new(SECRET, payload.encode(), hashlib.sha256).hexdigest()[:16]
+
+
+        def issue_token(user, role, expires):
+            payload = f"{user}.{role}.{expires}"
+            return f"{payload}.{signature(payload)}"
+
+
+        def verify(token, now):
+            parts = token.split(".")
+            if len(parts) != 4:
+                return None
+            user, role, expires, sig = parts
+            if not hmac.compare_digest(signature(f"{user}.{role}.{expires}"), sig):
+                return None
+            if not expires.isdigit() or now >= int(expires):
+                return None
+            return user, role
+
+
+        def authorize(user, role, order_id):
+            if order_id not in orders:
+                return 404
+            if role == "admin" or orders[order_id] == user:
+                return 200
+            return 403
+
+
+        orders = {}
+
+
+        def handle_get(order_id, token, now):
+            if token is None:
+                return "401"
+            who = verify(token, now)
+            if who is None:
+                return "401"
+            status = authorize(who[0], who[1], order_id)
+            return f"200 {order_id}" if status == 200 else str(status)
+
+
+        tokens = {}
+        for line in sys.stdin:
+            p = line.split()
+            if not p:
+                continue
+            if p[0] == "order":
+                orders[p[1]] = p[2]
+            elif p[0] == "login":
+                tokens[p[1]] = issue_token(p[2], p[3], int(p[4]))
+            elif p[0] == "tamper":
+                user, _role, expires, sig = tokens[p[2]].split(".")
+                tokens[p[1]] = f"{user}.{p[3]}.{expires}.{sig}"
+            elif p[0] == "raw":
+                tokens[p[1]] = p[2]
+            elif p[0] == "GET":
+                token = None if p[2] == "-" else tokens[p[2]]
+                print(handle_get(p[1], token, int(p[3])))
+
+  - id: ownership
+    title: Check ownership on every request (403, 404)
+    instructions: |
+      **Authorization** answers *what may you do?* A logged-in user who
+      changes `/orders/o1` to `/orders/o2` in the URL must not see someone
+      else's order. That bug, an **IDOR** (insecure direct object reference),
+      is one of the most common API vulnerabilities.
+
+      Fill in `authorize(user, role, order_id)`:
+
+      - order doesn't exist → `404`
+      - order belongs to someone else → `403 Forbidden`
+      - otherwise → `200`
+    checks:
+      - type: program.io
+        title: Users only read their own orders
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "order o1 asha\norder o2 ben\nlogin a asha user 1000\nGET o1 a 1\nGET o2 a 1\nGET o9 a 1\n", stdout: "200 o1\n403\n404\n" }
+          - { name: two-users, stdin: "order x chen\norder y divya\nlogin c chen user 50\nlogin d divya user 50\nGET x c 1\nGET y c 1\nGET y d 1\nGET x d 1\n", stdout: "200 x\n403\n200 y\n403\n", hidden: true }
+          - { name: authn-first, stdin: "order x chen\nGET x - 1\nGET nope - 1\n", stdout: "401\n401\n", hidden: true }
+    hints:
+      - "`if order_id not in orders: return 404`."
+      - "`orders[order_id]` is the owner. Compare it with `user`."
+    solution:
+      main.py: *solution
+
+  - id: admin
+    title: Let admins read any order
+    instructions: |
+      Support staff log in with the role `admin` and need to read any order.
+      Update `authorize` so `role == "admin"` gets `200` for any order that
+      **exists** (a missing order is still `404`).
+
+      This only works because roles live **inside the signed token**. In step
+      2 you saw that editing the role breaks the signature.
+    checks:
+      - type: program.io
+        title: Admins read everything; tampered admins don't
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "order o1 asha\nlogin s sam admin 1000\nGET o1 s 1\nGET o7 s 1\n", stdout: "200 o1\n404\n" }
+          - { name: fake-admin, stdin: "order o1 asha\nlogin b ben user 1000\ntamper b2 b admin\nlogin s sam admin 1000\nGET o1 b2 1\nGET o1 b 1\nGET o1 s 1\n", stdout: "401\n403\n200 o1\n", hidden: true }
+          - { name: expired-admin, stdin: "order o1 asha\nlogin s sam admin 5\nGET o1 s 4\nGET o1 s 5\n", stdout: "200 o1\n401\n", hidden: true }
+    hints:
+      - "`if role == \"admin\" or orders[order_id] == user: return 200`, after the 404 check."
+    solution:
+      main.py: *solution

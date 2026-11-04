@@ -20,7 +20,10 @@ export function LearnSidebar({
   currentItemId,
   sections,
   percent,
+  focus = false,
 }: {
+  /** Focus mode (interactive sessions): start collapsed without changing the saved preference. */
+  focus?: boolean;
   courseSlug: string;
   courseTitle: string;
   currentItemId: string;
@@ -33,16 +36,17 @@ export function LearnSidebar({
   useEffect(() => {
     try {
       // Restore a per-viewer preference after hydration.
-      setCollapsed(localStorage.getItem("learn.sidebar") === "collapsed");
+      setCollapsed(focus || localStorage.getItem("learn.sidebar") === "collapsed");
     } catch {
       /* storage blocked */
+      if (focus) setCollapsed(true);
     }
-  }, []);
+  }, [focus]);
 
   const toggle = () => {
     setCollapsed((c) => {
       try {
-        localStorage.setItem("learn.sidebar", c ? "open" : "collapsed");
+        if (!focus) localStorage.setItem("learn.sidebar", c ? "open" : "collapsed");
       } catch {
         /* ignore */
       }

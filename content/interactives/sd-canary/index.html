@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="dta-kit.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="dk-stage">
+      <div class="dk-row head">
+        <p class="dk-eyebrow">Shipping release v2.4 to 2,000,000 users</p>
+        <span class="dk-chip" id="status">ready</span>
+      </div>
+      <div class="dk-row" role="group" aria-label="Strategy">
+        <button class="dk-btn strat" data-strat="bigbang" aria-pressed="false">All at once</button>
+        <button class="dk-btn strat" data-strat="canary" aria-pressed="true">Canary 1% → 10% → 50% → 100%</button>
+      </div>
+      <div class="toggles">
+        <label class="dk-chip toggle"><input type="checkbox" id="bad" /> this release has a bug in the payment path</label>
+        <label class="dk-chip toggle"><input type="checkbox" id="auto" /> auto-rollback on bad metrics</label>
+      </div>
+      <ol class="stages" id="stages"></ol>
+      <div class="metrics">
+        <div class="metric"><span>baseline (v2.3) errors</span><div class="track"><i id="base-bar"></i></div><b id="base"></b></div>
+        <div class="metric"><span>canary (v2.4) errors</span><div class="track"><i id="can-bar"></i></div><b id="can"></b></div>
+      </div>
+      <div class="stats">
+        <div><span class="k">Users on v2.4</span><span class="v" id="exposed">0</span></div>
+        <div><span class="k">Users who hit the bug</span><span class="v" id="hurt">0</span></div>
+      </div>
+      <p class="note" id="note"></p>
+      <div class="dk-row">
+        <button class="dk-btn dk-primary" id="ship">Ship it</button>
+        <button class="dk-btn dk-ghost" id="reset">Reset</button>
+      </div>
+    </main>
+    <script src="dta-kit.js"></script>
+    <script src="script.js"></script>
+  </body>
+</html>

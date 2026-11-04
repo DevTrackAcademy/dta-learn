@@ -1,0 +1,5 @@
+{
+  "title": "The path of a request",
+  "description": "Step through DNS, TLS, CDN, load balancer, API gateway, service, cache and database, with the milliseconds each hop adds. Switch between an API write and a static file (a CDN hit), and see what a second visit skips. Props: { kind: \"api\" | \"static\", repeat }.",
+  "default_props": { "kind": "api", "repeat": false }
+}

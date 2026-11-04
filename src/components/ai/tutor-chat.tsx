@@ -41,8 +41,9 @@ const GREETINGS = [
 const GLITCH_DIRECTIONS = "/mascots/tv-directions.webp";
 const GLITCH_REACTIONS = "/mascots/tv-reactions.webp";
 
-const STARTERS:Record<"article" | "lab", string[]> = {
+const STARTERS:Record<"article" | "lab" | "session", string[]> = {
   article: ["Explain this lesson like I'm new to it", "Give me another example", "What's the one thing to remember here?"],
+  session: ["Why didn't that work?", "Give me a nudge without the answer", "What is this scene trying to show me?"],
   lab: ["I'm stuck on this step, give me a hint", "What does my error mean?", "Am I on the right track?"],
 };
 
@@ -56,7 +57,7 @@ export function TutorChat({
   dark,
 }: {
   itemId: string;
-  kind: "article" | "lab";
+  kind: "article" | "lab" | "session";
   getContext?: () => TutorContext;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -246,6 +247,7 @@ export function TutorChat({
                     </button>
                   ))}
                 </div>
+                {kind === "session" && <p className="text-[11px] text-ink/50">Glitch sees this scene, its hints and what you just tried. It gives nudges, not answers.</p>}
                 {kind === "lab" && <p className="text-[11px] text-ink/50">Glitch sees this step, your code or terminal output and the hints you&apos;ve revealed. It gives hints, not answers.</p>}
               </div>
             )}

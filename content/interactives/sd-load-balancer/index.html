@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="dta-kit.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="dk-stage">
+      <div class="dk-row head">
+        <p class="dk-eyebrow">Load balancer</p>
+        <span class="dk-chip dk-mono" id="clock">t = 0.0 s</span>
+      </div>
+
+      <div class="goal dk-card dk-sunk" id="goal" hidden>
+        <p class="dk-eyebrow">Your goal</p>
+        <p>Every 4th request is slow (4 s); the rest take 0.3 s. At t = 3 s, server <b>s2</b> crashes. Pick the settings so that <b>no server holds more than 8 open requests</b> and requests <b>stop failing</b> soon after the crash. Then run it.</p>
+      </div>
+
+      <div class="dk-row" role="group" aria-label="Algorithm">
+        <button class="dk-btn algo" data-algo="rr" aria-pressed="true">Round robin</button>
+        <button class="dk-btn algo" data-algo="least" aria-pressed="false">Least connections</button>
+        <label class="dk-chip toggle"><input type="checkbox" id="health" /> health checks</label>
+      </div>
+
+      <div class="lb-row">
+        <div class="lb">LB<span id="last">→</span></div>
+        <div class="servers" id="servers"></div>
+      </div>
+
+      <div class="stats">
+        <div><span class="k">Served</span><span class="v" id="served">0</span></div>
+        <div><span class="k">Failed</span><span class="v" id="failed">0</span></div>
+        <div><span class="k">Most open on one server</span><span class="v" id="peak">0</span></div>
+      </div>
+      <p class="note" id="note"></p>
+
+      <div class="dk-row">
+        <button class="dk-btn dk-primary" id="play">Run</button>
+        <button class="dk-btn" id="kill">Crash s2</button>
+        <button class="dk-btn dk-ghost" id="reset">Reset</button>
+      </div>
+      <p class="verdict" id="verdict" aria-live="polite"></p>
+    </main>
+    <script src="dta-kit.js"></script>
+    <script src="script.js"></script>
+  </body>
+</html>

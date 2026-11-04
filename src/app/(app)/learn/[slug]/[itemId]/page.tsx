@@ -12,6 +12,9 @@ import { TerminalLabCard } from "@/components/learn/terminal-lab-card";
 import { CompileLab } from "@/components/lab/compile-lab";
 import { WebLab } from "@/components/lab/web-lab";
 import { TutorChat } from "@/components/ai/tutor-chat";
+import { SessionPlayer } from "@/components/session/session-player";
+import { loadSession, loadSessionProgress } from "@/lib/sessions/server";
+import { toPublicScene } from "@/lib/sessions/schema";
 import { isTutorAvailable } from "@/lib/settings";
 import { KIND_META } from "@/components/course/item-icon";
 import { getViewer } from "@/lib/auth";
@@ -81,7 +84,14 @@ export default async function LearnPage({ params }: Props) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-      <LearnSidebar courseSlug={course.slug} courseTitle={course.title} currentItemId={item.id} sections={sections} percent={progress?.percent ?? null} />
+      <LearnSidebar
+        courseSlug={course.slug}
+        courseTitle={course.title}
+        currentItemId={item.id}
+        sections={sections}
+        percent={progress?.percent ?? null}
+        focus={item.kind === "session"}
+      />
       {/* @container: wide/full interactive blocks size against this column, not the viewport */}
       <div className="@container flex min-w-0 flex-1 flex-col">{content}</div>
     </div>
@@ -98,7 +108,7 @@ export default async function LearnPage({ params }: Props) {
     const header = (
       <header className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Chip tone={item.kind === "quiz" ? "yellow" : item.kind === "lab" ? "sky" : "default"}>{KIND_META[item.kind].label}</Chip>
+          <Chip tone={item.kind === "quiz" ? "yellow" : item.kind === "lab" ? "sky" : item.kind === "session" ? "mint" : "default"}>{KIND_META[item.kind].label}</Chip>
           {sectionTitle && <span className="eyebrow">{sectionTitle}</span>}
           {item.estimated_minutes ? (
             <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold uppercase text-ink/60">
@@ -168,6 +178,38 @@ export default async function LearnPage({ params }: Props) {
             <QuizPlayer itemId={item.id} questions={qs} passScore={quiz.pass_score} attemptsLeft={attemptsLeft} bestScore={best} previous={previous} nextHref={nextHref} />
           ) : (
             <EmptyContent />
+          )}
+          {navFooter()}
+        </div>
+      );
+    }
+
+    if (item.kind === "session") {
+      // Interactive session: a step-by-step player around library animations (course-design.md §8.6).
+      const session = await loadSession(item.id);
+      const saved = access.enrolled ? await loadSessionProgress(viewer!.user.id, item.id) : null;
+      return (
+        <div className="mx-auto w-full max-w-6xl space-y-8 px-4 py-8 md:px-8">
+          {notEnrolledNote}
+          {header}
+          {access.isStaff && session?.errors.length ? (
+            <Alert tone="warning" title="Some scenes were skipped">
+              {session.errors.join("; ")}
+            </Alert>
+          ) : null}
+          {session?.scenes.length ? (
+            <SessionPlayer
+              itemId={item.id}
+              scenes={session.scenes.map(toPublicScene)}
+              settings={session.settings}
+              initial={{ currentScene: saved?.currentScene ?? null, states: saved?.states ?? {} }}
+              completed={completed}
+              mode={access.enrolled ? "learner" : "preview"}
+              nextHref={nextHref}
+              tutor={tutorOn}
+            />
+          ) : (
+            <EmptyContent text="This interactive session hasn't been built yet." />
           )}
           {navFooter()}
         </div>

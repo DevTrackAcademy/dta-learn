@@ -1,0 +1,5 @@
+{
+  "title": "Partitions and consumer groups",
+  "description": "Order events keyed by order id flow into partitions and are read by a consumer group. Change partitions and consumers to see per-key ordering, consumer load, idle consumers and the hot-key problem. Props: { partitions, consumers, hot, goal: { rate, perConsumer } }. Session outcomes: correct, idle-consumers, lagging. Uses the session kit.",
+  "default_props": { "partitions": 3, "consumers": 2, "hot": false }
+}

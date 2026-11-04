@@ -1,0 +1,5 @@
+{
+  "title": "Scale up or scale out",
+  "description": "Drag the traffic up and compare one bigger server with many identical servers behind a load balancer: utilisation, p99 latency, dropped requests, cost, and what happens when a server fails. Props: { qps, mode: \"up\" | \"out\", servers, goal: { qps, maxUtil } }. With a goal it becomes a sizing challenge. Session outcomes: correct, scale-up-ceiling, spof, overloaded, no-headroom, too-many. Uses the session kit.",
+  "default_props": { "qps": 12000, "mode": "out", "servers": 4 }
+}

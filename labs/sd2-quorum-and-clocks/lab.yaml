@@ -1,0 +1,271 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: sd2-quorum-and-clocks
+  title: Quorum reads and writes, read repair and vector clocks
+  description: |
+    Build a tiny Dynamo-style replicated key-value store: writes need W
+    acknowledgements, reads ask R replicas and keep the newest version, and
+    stale replicas are repaired on read. Then compare vector clocks to tell
+    "happened before" from "concurrent".
+  tags: [system-design, consistency, replication, distributed-systems, python]
+  difficulty: advanced
+  estimatedMinutes: 35
+runtime:
+  type: compile
+  language: python3
+  limits: { cpuSeconds: 2, wallSeconds: 5, memoryMiB: 128 }
+files:
+  - path: main.py
+    main: true
+    content: |
+      import sys
+
+
+      class Cluster:
+          def __init__(self, n, w, r):
+              self.names = [f"r{i}" for i in range(1, n + 1)]
+              self.w, self.r = w, r
+              self.up = {name: True for name in self.names}
+              self.data = {name: {} for name in self.names}   # replica -> {key: (version, value)}
+              self.version = {}                                # key -> latest version the coordinator issued
+
+          def alive(self):
+              return [name for name in self.names if self.up[name]]
+
+          def put(self, key, value):
+              """Step 1. If fewer than W replicas are up: return f"write failed: {k}/{W} acks" and change nothing.
+              Otherwise give the write the next version for this key (1, 2, 3, ...), store
+              (version, value) on EVERY replica that is up, and return f"ok v{version}"."""
+              # TODO
+              return "ok"
+
+          def get(self, key):
+              """Step 1. Ask the first R replicas that are up (in name order).
+              Fewer than R up -> f"read failed: {k}/{R} replies".
+              None of them has the key -> "not found".
+              Otherwise the value with the HIGHEST version among the replies -> f"{value} (v{version})".
+              Step 2 (read repair): also copy that newest (version, value) to the replicas you read that were behind."""
+              # TODO
+              return "not found"
+
+          def dump(self, key):
+              return " ".join(f"{n}=v{self.data[n][key][0]}" if key in self.data[n] else f"{n}=-" for n in self.names)
+
+
+      def compare(a, b):
+          """Step 3. a and b are vector clocks like {"a": 2, "b": 1}; a missing node counts as 0.
+          Return "equal", "before" (a happened before b), "after", or "concurrent"."""
+          # TODO
+          return "equal"
+
+
+      def parse_clock(text):
+          return {k: int(v) for k, v in (part.split("=") for part in text.split(",") if part)}
+
+
+      # ── Input/output is done for you ──
+      # cluster <N> <W> <R> | down r2 | up r2 | put <key> <value> | get <key> | dump <key> | vc a=1,b=2 a=2,b=2
+      c = None
+      for line in sys.stdin:
+          p = line.split()
+          if not p:
+              continue
+          if p[0] == "cluster":
+              c = Cluster(int(p[1]), int(p[2]), int(p[3]))
+          elif p[0] == "down":
+              c.up[p[1]] = False
+          elif p[0] == "up":
+              c.up[p[1]] = True
+          elif p[0] == "put":
+              print(c.put(p[1], p[2]))
+          elif p[0] == "get":
+              print(c.get(p[1]))
+          elif p[0] == "dump":
+              print(c.dump(p[1]))
+          elif p[0] == "vc":
+              print(compare(parse_clock(p[1]), parse_clock(p[2])))
+ui:
+  layout: editor-output
+steps:
+  - id: quorum
+    title: Quorum writes and reads
+    instructions: |
+      `N` replicas hold every key. A write must be acknowledged by `W` of
+      them and a read asks `R` of them. If **R + W > N**, every read set
+      overlaps every write set, so a read always sees the latest write.
+
+      Fill in `put` and `get` as described in their docstrings. A replica that
+      is down at write time misses that write. That's how replicas end up
+      holding different versions.
+
+      Try this input with `cluster 3 1 1` and then with `cluster 3 2 2`:
+
+      ```text
+      cluster 3 1 1
+      put cart apples
+      down r1
+      down r2
+      put cart mangoes
+      up r1
+      up r2
+      down r3
+      get cart
+      ```
+
+      With R = W = 1 you read `apples (v1)`, a **stale read**. With 2/2 the
+      second write fails instead, because it can't reach a quorum.
+    checks:
+      - type: program.io
+        title: W acks for writes, newest of R replies for reads
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "cluster 3 1 1\nput cart apples\ndown r1\ndown r2\nput cart mangoes\nup r1\nup r2\ndown r3\nget cart\n", stdout: "ok v1\nok v2\napples (v1)\n" }
+          - { name: strict, stdin: "cluster 3 2 2\nput cart apples\ndown r1\ndown r2\nput cart mangoes\nup r1\nup r2\ndown r3\nget cart\nput cart mangoes\nget cart\n", stdout: "ok v1\nwrite failed: 1/2 acks\napples (v1)\nok v2\nmangoes (v2)\n", hidden: true }
+          - { name: overlap, stdin: "cluster 3 2 2\nput k v1\ndown r1\nput k v2\nup r1\nget k\nget nope\n", stdout: "ok v1\nok v2\nv2 (v2)\nnot found\n", hidden: true }
+          - { name: read-unavailable, stdin: "cluster 5 3 3\nput k a\ndown r1\ndown r2\ndown r3\nget k\nput k b\n", stdout: "ok v1\nread failed: 2/3 replies\nwrite failed: 2/3 acks\n", hidden: true }
+    hints:
+      - "`alive = self.alive()`. For `put`: `if len(alive) < self.w: return f\"write failed: {len(alive)}/{self.w} acks\"`."
+      - "Versions: `v = self.version.get(key, 0) + 1`, save it in `self.version[key]`, then write `(v, value)` into `self.data[name][key]` for each alive replica."
+      - "For `get`: `asked = alive[:self.r]`, collect `self.data[n][key]` from those that have it, and take `max(...)` (tuples compare by version first)."
+    solution:
+      main.py: &solution |
+        import sys
+
+
+        class Cluster:
+            def __init__(self, n, w, r):
+                self.names = [f"r{i}" for i in range(1, n + 1)]
+                self.w, self.r = w, r
+                self.up = {name: True for name in self.names}
+                self.data = {name: {} for name in self.names}
+                self.version = {}
+
+            def alive(self):
+                return [name for name in self.names if self.up[name]]
+
+            def put(self, key, value):
+                alive = self.alive()
+                if len(alive) < self.w:
+                    return f"write failed: {len(alive)}/{self.w} acks"
+                v = self.version.get(key, 0) + 1
+                self.version[key] = v
+                for name in alive:
+                    self.data[name][key] = (v, value)
+                return f"ok v{v}"
+
+            def get(self, key):
+                alive = self.alive()
+                if len(alive) < self.r:
+                    return f"read failed: {len(alive)}/{self.r} replies"
+                asked = alive[: self.r]
+                replies = [self.data[n][key] for n in asked if key in self.data[n]]
+                if not replies:
+                    return "not found"
+                newest = max(replies)
+                for n in asked:
+                    if self.data[n].get(key, (0, None))[0] < newest[0]:
+                        self.data[n][key] = newest
+                return f"{newest[1]} (v{newest[0]})"
+
+            def dump(self, key):
+                return " ".join(f"{n}=v{self.data[n][key][0]}" if key in self.data[n] else f"{n}=-" for n in self.names)
+
+
+        def compare(a, b):
+            nodes = set(a) | set(b)
+            a_le_b = all(a.get(n, 0) <= b.get(n, 0) for n in nodes)
+            b_le_a = all(b.get(n, 0) <= a.get(n, 0) for n in nodes)
+            if a_le_b and b_le_a:
+                return "equal"
+            if a_le_b:
+                return "before"
+            if b_le_a:
+                return "after"
+            return "concurrent"
+
+
+        def parse_clock(text):
+            return {k: int(v) for k, v in (part.split("=") for part in text.split(",") if part)}
+
+
+        c = None
+        for line in sys.stdin:
+            p = line.split()
+            if not p:
+                continue
+            if p[0] == "cluster":
+                c = Cluster(int(p[1]), int(p[2]), int(p[3]))
+            elif p[0] == "down":
+                c.up[p[1]] = False
+            elif p[0] == "up":
+                c.up[p[1]] = True
+            elif p[0] == "put":
+                print(c.put(p[1], p[2]))
+            elif p[0] == "get":
+                print(c.get(p[1]))
+            elif p[0] == "dump":
+                print(c.dump(p[1]))
+            elif p[0] == "vc":
+                print(compare(parse_clock(p[1]), parse_clock(p[2])))
+
+  - id: read-repair
+    title: Read repair
+    instructions: |
+      A replica that missed writes stays stale until something fixes it.
+      **Read repair** fixes it as a side effect of reading: when the replies
+      disagree, write the newest `(version, value)` back to every replica you
+      read that was behind.
+
+      `dump <key>` prints each replica's version, so you can see the repair.
+
+      ```text
+      cluster 3 2 2
+      down r1
+      put k v1
+      up r1
+      dump k      → r1=- r2=v1 r3=v1
+      get k       → v1 (v1)   (asked r1 and r2; r1 was missing it)
+      dump k      → r1=v1 r2=v1 r3=v1
+      ```
+    checks:
+      - type: program.io
+        title: Stale replicas you read are repaired
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "cluster 3 2 2\ndown r1\nput k v1\nup r1\ndump k\nget k\ndump k\n", stdout: "ok v1\nr1=- r2=v1 r3=v1\nv1 (v1)\nr1=v1 r2=v1 r3=v1\n" }
+          - { name: older-version, stdin: "cluster 3 2 2\nput k a\ndown r1\nput k b\nput k c\nup r1\ndown r3\ndump k\nget k\ndump k\n", stdout: "ok v1\nok v2\nok v3\nr1=v1 r2=v3 r3=v3\nc (v3)\nr1=v3 r2=v3 r3=v3\n", hidden: true }
+          - { name: only-asked-are-repaired, stdin: "cluster 4 1 1\ndown r1\ndown r2\nput k x\nup r1\nup r2\nget k\ndump k\n", stdout: "ok v1\nnot found\nr1=- r2=- r3=v1 r4=v1\n", hidden: true }
+    hints:
+      - "After finding `newest`, loop over the replicas you asked."
+      - "A replica is behind if `self.data[n].get(key, (0, None))[0] < newest[0]`; set `self.data[n][key] = newest`."
+    solution:
+      main.py: *solution
+
+  - id: vector-clocks
+    title: Compare vector clocks
+    instructions: |
+      Version numbers from one coordinator work until **two nodes accept
+      writes for the same key independently** (multi-leader, offline
+      clients). Then you need **vector clocks**: one counter per node.
+
+      Fill in `compare(a, b)` (a node missing from a clock counts as 0):
+
+      - every counter in `a` ≤ the same counter in `b`, and some are smaller → `before`
+      - the reverse → `after`
+      - all equal → `equal`
+      - otherwise → `concurrent`: neither saw the other's write. That's a
+        real conflict that needs merging (or a CRDT).
+    checks:
+      - type: program.io
+        title: Happened-before vs concurrent
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "vc a=1,b=2 a=1,b=3\nvc a=2,b=1 a=1,b=3\nvc a=1 a=1\n", stdout: "before\nconcurrent\nequal\n" }
+          - { name: missing-nodes, stdin: "vc a=1 a=1,b=1\nvc a=1,c=4 a=1\nvc b=2 a=1\n", stdout: "before\nafter\nconcurrent\n", hidden: true }
+          - { name: three-nodes, stdin: "vc a=3,b=2,c=1 a=3,b=2,c=1\nvc a=3,b=2,c=1 a=4,b=2,c=1\nvc a=0,b=0 b=0\n", stdout: "equal\nbefore\nequal\n", hidden: true }
+    hints:
+      - "Take the union of node names: `nodes = set(a) | set(b)`."
+      - "`a_le_b = all(a.get(n, 0) <= b.get(n, 0) for n in nodes)`, the same for `b_le_a`, then decide from the two booleans."
+    solution:
+      main.py: *solution

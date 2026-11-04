@@ -1,0 +1,171 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: sd2-feed-fanout
+  title: News feed fan-out, and the celebrity problem
+  description: |
+    Build a home timeline two ways. Fan-out on write copies every post into
+    followers' inboxes, which makes reads fast. Then add the hybrid every big
+    social network uses: celebrities' posts are pulled at read time instead of
+    being copied into millions of inboxes.
+  tags: [system-design, feeds, fan-out, python]
+  difficulty: advanced
+  estimatedMinutes: 30
+runtime:
+  type: compile
+  language: python3
+  limits: { cpuSeconds: 2, wallSeconds: 5, memoryMiB: 128 }
+files:
+  - path: main.py
+    main: true
+    content: |
+      import sys
+      from collections import defaultdict
+
+      THRESHOLD = 10**9                  # authors with at least this many followers are "celebrities"
+      followers = defaultdict(set)      # author -> users who follow them
+      following = defaultdict(set)      # user -> authors they follow
+      inbox = defaultdict(list)         # user -> [(time, post_id)] copied in at write time
+      celebrity_posts = defaultdict(list)   # author -> [(time, post_id)] NOT copied (step 2)
+      stats = {"inbox_writes": 0}
+
+
+      def follow(user, author):
+          followers[author].add(user)
+          following[user].add(author)
+
+
+      def post(author, post_id, t):
+          """Step 1: fan-out on write: append (t, post_id) to the inbox of EVERY follower,
+          adding 1 to stats["inbox_writes"] per copy.
+          Step 2: if the author has >= THRESHOLD followers, don't fan out: append to
+          celebrity_posts[author] instead (no inbox writes)."""
+          # TODO
+          pass
+
+
+      def feed(user, k):
+          """Step 1: the k newest posts in the user's inbox, newest first, as a list of post ids
+          (sort by time, then post id, both descending).
+          Step 2: also merge in celebrity_posts of every author the user follows."""
+          # TODO
+          return []
+
+
+      # ── Input/output is done for you ──
+      # threshold <n> | follow <user> <author> | post <author> <post_id> <time> | feed <user> <k> | writes
+      for line in sys.stdin:
+          p = line.split()
+          if not p:
+              continue
+          if p[0] == "threshold":
+              THRESHOLD = int(p[1])
+          elif p[0] == "follow":
+              follow(p[1], p[2])
+          elif p[0] == "post":
+              post(p[1], p[2], int(p[3]))
+          elif p[0] == "feed":
+              items = feed(p[1], int(p[2]))
+              print(f"feed {p[1]}: {' '.join(items) if items else '(empty)'}")
+          elif p[0] == "writes":
+              print(f"inbox_writes={stats['inbox_writes']}")
+ui:
+  layout: editor-output
+steps:
+  - id: fanout
+    title: Fan-out on write
+    instructions: |
+      Reading a home feed by querying every account you follow is slow (a
+      user follows 500 accounts). Instead, **at write time**, copy each new
+      post into every follower's **inbox**, so reading a feed is one
+      lookup.
+
+      Fill in `post` (copy to every follower's inbox, count each write in
+      `stats["inbox_writes"]`) and `feed` (the `k` newest inbox entries,
+      newest first).
+    checks:
+      - type: program.io
+        title: Followers see posts; reads are one lookup
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "follow asha ravi\nfollow asha meera\nfollow ben ravi\npost ravi p1 10\npost meera p2 20\npost ravi p3 30\nfeed asha 10\nfeed ben 10\nfeed chen 10\nwrites\n", stdout: "feed asha: p3 p2 p1\nfeed ben: p3 p1\nfeed chen: (empty)\ninbox_writes=5\n" }
+          - { name: top-k, stdin: "follow u a\npost a x1 1\npost a x2 2\npost a x3 3\npost a x4 4\nfeed u 2\nwrites\n", stdout: "feed u: x4 x3\ninbox_writes=4\n", hidden: true }
+          - { name: follow-later, stdin: "post a old 1\nfollow u a\npost a new 2\nfeed u 5\nwrites\n", stdout: "feed u: new\ninbox_writes=1\n", hidden: true }
+          - { name: same-time, stdin: "follow u a\nfollow u b\npost a m1 5\npost b m2 5\nfeed u 5\n", stdout: "feed u: m2 m1\n", hidden: true }
+    hints:
+      - "`for f in followers[author]: inbox[f].append((t, post_id)); stats[\"inbox_writes\"] += 1`"
+      - "`sorted(inbox[user], reverse=True)[:k]` sorts by time, then post id, both newest first. Return just the ids."
+    solution:
+      main.py: &solution |
+        import sys
+        from collections import defaultdict
+
+        THRESHOLD = 10**9
+        followers = defaultdict(set)
+        following = defaultdict(set)
+        inbox = defaultdict(list)
+        celebrity_posts = defaultdict(list)
+        stats = {"inbox_writes": 0}
+
+
+        def follow(user, author):
+            followers[author].add(user)
+            following[user].add(author)
+
+
+        def post(author, post_id, t):
+            if len(followers[author]) >= THRESHOLD:
+                celebrity_posts[author].append((t, post_id))
+                return
+            for f in followers[author]:
+                inbox[f].append((t, post_id))
+                stats["inbox_writes"] += 1
+
+
+        def feed(user, k):
+            items = list(inbox[user])
+            for author in following[user]:
+                items.extend(celebrity_posts[author])
+            return [pid for _, pid in sorted(items, reverse=True)[:k]]
+
+
+        for line in sys.stdin:
+            p = line.split()
+            if not p:
+                continue
+            if p[0] == "threshold":
+                THRESHOLD = int(p[1])
+            elif p[0] == "follow":
+                follow(p[1], p[2])
+            elif p[0] == "post":
+                post(p[1], p[2], int(p[3]))
+            elif p[0] == "feed":
+                items = feed(p[1], int(p[2]))
+                print(f"feed {p[1]}: {' '.join(items) if items else '(empty)'}")
+            elif p[0] == "writes":
+                print(f"inbox_writes={stats['inbox_writes']}")
+
+  - id: hybrid
+    title: The celebrity hybrid
+    instructions: |
+      A celebrity with 50 million followers posts once, and fan-out on write
+      means 50 million inbox writes. Followers wait minutes to see the post,
+      and the write queue backs up for everyone.
+
+      The hybrid: authors with **≥ `THRESHOLD` followers** skip fan-out and
+      store the post in `celebrity_posts[author]`. At **read time**, `feed`
+      merges the user's inbox with the celebrity posts of the authors they
+      follow. Reads get a little slower; writes stay bounded.
+    checks:
+      - type: program.io
+        title: Celebrities are pulled, everyone else is pushed
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "threshold 3\nfollow a star\nfollow b star\nfollow c star\nfollow a friend\npost star s1 10\npost friend f1 20\npost star s2 30\nfeed a 10\nfeed b 10\nwrites\n", stdout: "feed a: s2 f1 s1\nfeed b: s2 s1\ninbox_writes=1\n" }
+          - { name: becomes-celebrity, stdin: "threshold 2\nfollow a x\npost x early 1\nfollow b x\npost x late 2\nfeed a 5\nfeed b 5\nwrites\n", stdout: "feed a: late early\nfeed b: late\ninbox_writes=1\n", hidden: true }
+          - { name: merge-order, stdin: "threshold 2\nfollow u big\nfollow v big\nfollow u small\npost small q1 1\npost big b1 2\npost small q2 3\npost big b2 4\nfeed u 3\nfeed v 3\nwrites\n", stdout: "feed u: b2 q2 b1\nfeed v: b2 b1\ninbox_writes=2\n", hidden: true }
+    hints:
+      - "At the top of `post`: `if len(followers[author]) >= THRESHOLD: celebrity_posts[author].append((t, post_id)); return`."
+      - "In `feed`, start from `list(inbox[user])` and `extend` it with `celebrity_posts[a]` for each `a` in `following[user]`, then sort."
+    solution:
+      main.py: *solution

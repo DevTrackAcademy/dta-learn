@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="dta-kit.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="dk-stage">
+      <div class="dk-row head">
+        <p class="dk-eyebrow" id="count"></p>
+        <span class="dk-chip">you are on main</span>
+      </div>
+      <div class="dk-card dk-sunk goal"><p class="dk-eyebrow">Goal</p><p id="goal"></p></div>
+      <div class="sides">
+        <section class="side" aria-label="Your computer">
+          <p class="side-title">💻 Your computer</p>
+          <p class="ref">main</p>
+          <ol id="local" class="commits"></ol>
+          <p class="ref">origin/main <span class="small">(what you last fetched)</span></p>
+          <ol id="tracking" class="commits"></ol>
+          <p class="files" id="files"></p>
+        </section>
+        <section class="side remote" aria-label="GitHub">
+          <p class="side-title">☁️ GitHub (origin)</p>
+          <p class="ref">main</p>
+          <ol id="remote" class="commits"></ol>
+        </section>
+      </div>
+      <pre id="term" class="term" aria-live="polite"></pre>
+      <div class="cmds" id="cmds"></div>
+      <div class="dk-row">
+        <button id="again" class="dk-btn dk-ghost" hidden>Reset this situation</button>
+        <button id="next" class="dk-btn dk-primary" hidden>Next goal →</button>
+      </div>
+    </main>
+    <script src="dta-kit.js"></script>
+    <script type="module" src="script.js"></script>
+  </body>
+</html>

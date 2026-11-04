@@ -2,8 +2,10 @@
  * Seed demo content: lab specs from labs/<slug>/lab.yaml, demo animations from
  * content/interactives/<slug>/ and the courses in content/courses.ts.
  *
- *   npm run seed            # create what's missing (safe to re-run)
- *   npm run seed -- --force # delete and recreate the demo courses
+ *   npm run seed                    # create what's missing (safe to re-run)
+ *   npm run seed -- --force         # delete and recreate the demo courses (learner progress on them is lost)
+ *   npm run seed -- --sync-sessions # only add/update interactive-session items in courses that already
+ *                                   # exist (and their animations); nothing else is touched
  *
  * Requires NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (read from .env.local).
  * Optional: SEED_OWNER_EMAIL — the instructor who owns the demo content.
@@ -14,6 +16,7 @@ import { createClient } from "@supabase/supabase-js";
 import { parseLabYaml, type LabSpec } from "../src/lib/labs/spec";
 import { estimateReadingMinutes, parseBlocks } from "../src/lib/blocks/schema";
 import { codeFilesSchema, packagesSchema, propsSchema } from "../src/lib/interactives/document";
+import { parseScenes, sessionSettingsSchema } from "../src/lib/sessions/schema";
 import { courses, type SeedCourse } from "../content/courses";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -24,6 +27,7 @@ if (!url || !key) {
 }
 const db = createClient(url, key, { auth: { persistSession: false } });
 const force = process.argv.includes("--force");
+const syncSessions = process.argv.includes("--sync-sessions");
 
 function check<T>(res: { data: T; error: { message: string } | null }, what: string): T {
   if (res.error) throw new Error(`${what}: ${res.error.message}`);
@@ -197,7 +201,107 @@ async function resolveInteractiveIds(blocks: { type: string; data: unknown }[], 
   }
 }
 
+type SeedSession = Extract<SeedCourse["sections"][number]["items"][number], { kind: "session" }>;
+
+/** A session's scenes with animation slugs resolved and blocks given ids, validated. */
+async function sessionRow(it: SeedSession, interactiveIds: Map<string, string>) {
+  // Scenes name animations by slug; explain scenes hold article-style blocks.
+  const scenes = structuredClone(it.scenes) as Record<string, unknown>[];
+  for (const [si, scene] of scenes.entries()) {
+    if (scene.type === "interactive") await resolveInteractiveIds([{ type: "interactive", data: scene }], interactiveIds, `Session "${it.title}" scene ${si + 1}`);
+    if (scene.type === "explain" && Array.isArray(scene.blocks)) {
+      const blocks = (scene.blocks as { type: string; data: unknown }[]).map((b, bi) => ({ ...b, data: { ...(b.data as object) }, id: `b${bi + 1}`, v: 1 }));
+      await resolveInteractiveIds(blocks, interactiveIds, `Session "${it.title}" scene ${si + 1}`);
+      scene.blocks = blocks;
+    }
+  }
+  const parsed = parseScenes(scenes);
+  if (parsed.errors.length) throw new Error(`Session "${it.title}": ${parsed.errors.join("; ")}`);
+  return { scenes: parsed.scenes, settings: sessionSettingsSchema.parse(it.settings ?? {}) };
+}
+
+/**
+ * --sync-sessions: bring a course that's already in the database up to date with
+ * the session items in its seed, without recreating it. Existing sessions (matched
+ * by section + title) get their scenes updated; new ones are inserted just before
+ * the item that follows them in the seed (usually the section quiz). Other items,
+ * enrollments and learner progress are left alone, and settings changed in Studio
+ * (required, preview) are kept.
+ */
+async function syncCourseSessions(c: SeedCourse, interactiveIds: Map<string, string>) {
+  const sessionsInSeed = c.sections.flatMap((s) => s.items.filter((i) => i.kind === "session"));
+  if (!sessionsInSeed.length) return;
+  const { data: course } = await db.from("courses").select("id").eq("slug", c.slug).maybeSingle<{ id: string }>();
+  if (!course) {
+    console.log(`  = course ${c.slug} isn't in the database yet; run npm run seed to create it`);
+    return;
+  }
+  const { data: sections } = await db.from("sections").select("id, title").eq("course_id", course.id);
+  for (const s of c.sections) {
+    if (!s.items.some((i) => i.kind === "session")) continue;
+    const section = ((sections ?? []) as { id: string; title: string }[]).find((x) => x.title === s.title);
+    if (!section) {
+      console.warn(`  ! ${c.slug}: no section titled "${s.title}" (renamed in Studio?); its sessions were skipped`);
+      continue;
+    }
+    for (const [ii, it] of s.items.entries()) {
+      if (it.kind !== "session") continue;
+      const { data: rows } = await db.from("items").select("id, kind, title, position").eq("section_id", section.id).order("position");
+      const items = (rows ?? []) as { id: string; kind: string; title: string; position: number }[];
+      const row = await sessionRow(it, interactiveIds);
+      const found = items.find((x) => x.kind === "session" && x.title === it.title);
+      if (found) {
+        check(await db.from("sessions").upsert({ item_id: found.id, ...row }), "update session");
+        check(await db.from("items").update({ summary: it.summary ?? null, estimated_minutes: it.minutes ?? null }).eq("id", found.id), "update session item");
+        console.log(`  ~ ${c.slug} › ${it.title} (scenes updated)`);
+        continue;
+      }
+      // Insert before the next seed item that exists in this section (e.g. the quiz), else at the end.
+      const later = s.items.slice(ii + 1);
+      const anchor = items.find((x) => later.some((l) => l.kind === x.kind && l.title === x.title));
+      const at = anchor ? items.indexOf(anchor) : items.length;
+      const item = check(
+        await db
+          .from("items")
+          .insert({
+            course_id: course.id,
+            section_id: section.id,
+            kind: "session",
+            title: it.title,
+            summary: it.summary ?? null,
+            position: items.length,
+            required: it.required ?? true,
+            is_preview: Boolean(it.preview),
+            estimated_minutes: it.minutes ?? null,
+          })
+          .select("id")
+          .single(),
+        "insert session item",
+      ) as { id: string };
+      check(await db.from("sessions").insert({ item_id: item.id, ...row }), "insert session");
+      const order = [...items.map((x) => x.id)];
+      order.splice(at, 0, item.id);
+      for (const [pos, id] of order.entries()) {
+        const before = items.find((x) => x.id === id)?.position;
+        if (before !== pos) check(await db.from("items").update({ position: pos }).eq("id", id), "reorder items");
+      }
+      console.log(`  + ${c.slug} › ${s.title} › ${it.title}`);
+    }
+  }
+}
+
+/** Interactive sessions need their migration; a course that uses them is skipped (not half-created) without it. */
+let sessionsReady: boolean | null = null;
+async function sessionsTableExists(): Promise<boolean> {
+  if (sessionsReady === null) sessionsReady = !(await db.from("sessions").select("item_id").limit(1)).error;
+  return sessionsReady;
+}
+
 async function seedCourse(c: SeedCourse, labIds: Map<string, string>, interactiveIds: Map<string, string>, owner: string | null) {
+  if (c.sections.some((s) => s.items.some((i) => i.kind === "session")) && !(await sessionsTableExists())) {
+    console.warn(`  ! course ${c.slug} skipped: it has interactive sessions; run supabase/migrations/20261104000000_interactive_sessions.sql first`);
+    return;
+  }
   const { data: existing } = await db.from("courses").select("id").eq("slug", c.slug).maybeSingle<{ id: string }>();
   if (existing && !force) {
     console.log(`  = course ${c.slug} exists (use --force to recreate)`);
@@ -247,7 +351,7 @@ async function seedCourse(c: SeedCourse, labIds: Map<string, string>, interactiv
             title: it.title,
             summary: it.summary ?? null,
             position: ii,
-            required: it.kind === "lab" ? it.required ?? true : true,
+            required: it.kind === "lab" || it.kind === "session" ? it.required ?? true : true,
             is_preview: "preview" in it ? Boolean(it.preview) : false,
             estimated_minutes: "minutes" in it ? it.minutes ?? null : null,
             lab_id: labId ?? null,
@@ -263,6 +367,10 @@ async function seedCourse(c: SeedCourse, labIds: Map<string, string>, interactiv
         const parsed = parseBlocks(blocks);
         if (parsed.errors.length) throw new Error(`Article "${it.title}": ${parsed.errors.join("; ")}`);
         check(await db.from("articles").insert({ item_id: item.id, blocks: parsed.blocks, reading_minutes: estimateReadingMinutes(parsed.blocks) }), "insert article");
+      }
+
+      if (it.kind === "session") {
+        check(await db.from("sessions").insert({ item_id: item.id, ...(await sessionRow(it, interactiveIds)) }), "insert session");
       }
 
       if (it.kind === "quiz") {
@@ -299,6 +407,17 @@ async function seedCourse(c: SeedCourse, labIds: Map<string, string>, interactiv
 }
 
 async function main() {
+  if (syncSessions) {
+    console.log("Syncing interactive sessions into existing courses…");
+    if (!(await sessionsTableExists())) throw new Error("Run supabase/migrations/20261104000000_interactive_sessions.sql first.");
+    const owner = await ownerId();
+    console.log("Animations:");
+    const interactiveIds = await seedInteractives(owner);
+    console.log("Sessions:");
+    for (const c of courses) await syncCourseSessions(c, interactiveIds);
+    console.log("Done.");
+    return;
+  }
   console.log("Seeding DevTrackAcademy Learn demo content…");
   const owner = await ownerId();
   console.log("Labs:");

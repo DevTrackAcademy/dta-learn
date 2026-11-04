@@ -14,6 +14,8 @@ import { saveArticle } from "@/app/(app)/studio/actions";
 /** Animations from the Studio library, for the Interactive animation block's picker. */
 export type LibraryInteractive = { id: string; title: string; slug: string; description: string | null; default_aspect: string | null; published: boolean };
 const Library = createContext<LibraryInteractive[]>([]);
+/** Lets other editors (the session editor) reuse BlockFields with the animation picker. */
+export const InteractiveLibraryProvider = Library.Provider;
 
 type Patch<T extends BlockType> = Partial<Extract<Block, { type: T }>["data"]>;
 
@@ -116,7 +118,7 @@ export function ArticleEditor({ itemId, initial, interactives = [] }: { itemId: 
   );
 }
 
-function BlockFields({ block, onChange }: { block: Block; onChange: (patch: Record<string, unknown>) => void }) {
+export function BlockFields({ block, onChange }: { block: Block; onChange: (patch: Record<string, unknown>) => void }) {
   switch (block.type) {
     case "markdown":
       return (
@@ -300,7 +302,7 @@ function InteractiveFields({ block, onChange }: { block: Extract<Block, { type: 
 }
 
 /** Free-form JSON props: kept as text while typing, written back only when it parses to an object. */
-function PropsField({ id, value, onChange }: { id: string; value: Record<string, unknown>; onChange: (v: Record<string, unknown>) => void }) {
+export function PropsField({ id, value, onChange }: { id: string; value: Record<string, unknown>; onChange: (v: Record<string, unknown>) => void }) {
   const [text, setText] = useState(() => JSON.stringify(value, null, 2));
   const [error, setError] = useState<string | null>(null);
   return (

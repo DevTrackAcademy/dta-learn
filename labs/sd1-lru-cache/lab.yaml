@@ -1,0 +1,268 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: sd1-lru-cache
+  title: A cache-aside LRU cache with TTLs
+  description: |
+    Build the cache that sits in front of a slow database: least-recently-used
+    eviction, time-to-live expiry, and invalidation on write so readers never
+    see stale data. A stats line shows how many reads you saved.
+  tags: [system-design, caching, python]
+  difficulty: beginner
+  estimatedMinutes: 25
+runtime:
+  type: compile
+  language: python3
+  limits: { cpuSeconds: 2, wallSeconds: 5, memoryMiB: 128 }
+files:
+  - path: main.py
+    main: true
+    content: |
+      import sys
+      from collections import OrderedDict
+
+
+      class Cache:
+          """An LRU cache with a time-to-live. self.data maps key -> (value, expires_at)."""
+
+          def __init__(self, capacity, ttl):
+              self.capacity = capacity
+              self.ttl = ttl
+              self.data = OrderedDict()   # least recently used first, most recently used last
+
+          def get(self, key, now):
+              """Return the cached value, or None on a miss.
+              Step 1: a hit makes the key the MOST recently used: self.data.move_to_end(key).
+              Step 2: an entry with expires_at <= now has expired: delete it and return None."""
+              # TODO
+              return None
+
+          def put(self, key, value, now):
+              """Store (value, now + ttl) as the most recently used entry.
+              Step 1: if that makes the cache too big, evict the LEAST recently used entry."""
+              # TODO
+              pass
+
+          def delete(self, key):
+              self.data.pop(key, None)
+
+
+      db = {}
+      stats = {"hits": 0, "misses": 0, "db_reads": 0}
+
+
+      def read(cache, key, now):
+          """Cache-aside read (done for you): try the cache, fall back to the DB, then fill the cache."""
+          value = cache.get(key, now)
+          if value is not None:
+              stats["hits"] += 1
+              return value, "HIT"
+          stats["misses"] += 1
+          stats["db_reads"] += 1
+          value = db.get(key)
+          if value is None:
+              return "NOTFOUND", "MISS"
+          cache.put(key, value, now)
+          return value, "MISS"
+
+
+      def write(cache, key, value, now):
+          """Step 3. Update the database, then make sure no reader can get the old value."""
+          db[key] = value
+          # TODO
+
+
+      # ── Input/output is done for you ──
+      # cache <capacity> <ttl> | db <key> <value> | get <key> <now> | update <key> <value> <now> | stats
+      cache = None
+      for line in sys.stdin:
+          p = line.split()
+          if not p:
+              continue
+          if p[0] == "cache":
+              cache = Cache(int(p[1]), int(p[2]))
+          elif p[0] == "db":
+              db[p[1]] = p[2]
+          elif p[0] == "get":
+              print(*read(cache, p[1], int(p[2])))
+          elif p[0] == "update":
+              write(cache, p[1], p[2], int(p[3]))
+          elif p[0] == "stats":
+              print(f"hits={stats['hits']} misses={stats['misses']} db_reads={stats['db_reads']}")
+ui:
+  layout: editor-output
+steps:
+  - id: explore
+    title: Watch every read miss
+    instructions: |
+      Run this input:
+
+      ```text
+      cache 2 100
+      db menu:1 biryani
+      get menu:1 0
+      get menu:1 1
+      get menu:1 2
+      stats
+      ```
+
+      Every read is a `MISS` and goes to the database, because `Cache` never
+      stores anything. That is a cache with a 0% hit rate.
+  - id: lru
+    title: Hits and LRU eviction
+    instructions: |
+      Fill in `get` and `put` (ignore the TTL for now).
+
+      - `put` stores `(value, now + self.ttl)` and makes the key the most
+        recently used. If the cache now holds more than `capacity` keys,
+        evict the **least recently used** one: `self.data.popitem(last=False)`.
+      - `get` returns the value on a hit and moves the key to the end
+        (most recently used).
+
+      With capacity 2: read A, read B, read A again (A is now newest), read C
+      (evicts **B**, not A).
+    checks:
+      - type: program.io
+        title: Hits are served from the cache and the LRU key is evicted
+        compare: { trim: lines, ordered: true }
+        cases:
+          - name: sample
+            stdin: "cache 2 1000\ndb A apple\ndb B banana\ndb C cherry\nget A 1\nget A 2\nget B 3\nget A 4\nget C 5\nget A 6\nget B 7\nstats\n"
+            stdout: "apple MISS\napple HIT\nbanana MISS\napple HIT\ncherry MISS\napple HIT\nbanana MISS\nhits=3 misses=4 db_reads=4\n"
+          - name: capacity-one
+            stdin: "cache 1 1000\ndb x 1\ndb y 2\nget x 1\nget y 2\nget x 3\nget x 4\nstats\n"
+            stdout: "1 MISS\n2 MISS\n1 MISS\n1 HIT\nhits=1 misses=3 db_reads=3\n"
+            hidden: true
+          - name: not-found
+            stdin: "cache 3 1000\ndb a 1\nget zzz 1\nget zzz 2\nget a 3\nget a 4\nstats\n"
+            stdout: "NOTFOUND MISS\nNOTFOUND MISS\n1 MISS\n1 HIT\nhits=1 misses=3 db_reads=3\n"
+            hidden: true
+    hints:
+      - "`put`: `self.data[key] = (value, now + self.ttl)`, `self.data.move_to_end(key)`, then `if len(self.data) > self.capacity: self.data.popitem(last=False)`."
+      - "`get`: `if key not in self.data: return None`, otherwise `move_to_end(key)` and return the value part of the tuple."
+    solution:
+      main.py: &solution |
+        import sys
+        from collections import OrderedDict
+
+
+        class Cache:
+            def __init__(self, capacity, ttl):
+                self.capacity = capacity
+                self.ttl = ttl
+                self.data = OrderedDict()
+
+            def get(self, key, now):
+                if key not in self.data:
+                    return None
+                value, expires_at = self.data[key]
+                if expires_at <= now:
+                    del self.data[key]
+                    return None
+                self.data.move_to_end(key)
+                return value
+
+            def put(self, key, value, now):
+                self.data[key] = (value, now + self.ttl)
+                self.data.move_to_end(key)
+                if len(self.data) > self.capacity:
+                    self.data.popitem(last=False)
+
+            def delete(self, key):
+                self.data.pop(key, None)
+
+
+        db = {}
+        stats = {"hits": 0, "misses": 0, "db_reads": 0}
+
+
+        def read(cache, key, now):
+            value = cache.get(key, now)
+            if value is not None:
+                stats["hits"] += 1
+                return value, "HIT"
+            stats["misses"] += 1
+            stats["db_reads"] += 1
+            value = db.get(key)
+            if value is None:
+                return "NOTFOUND", "MISS"
+            cache.put(key, value, now)
+            return value, "MISS"
+
+
+        def write(cache, key, value, now):
+            db[key] = value
+            cache.delete(key)
+
+
+        cache = None
+        for line in sys.stdin:
+            p = line.split()
+            if not p:
+                continue
+            if p[0] == "cache":
+                cache = Cache(int(p[1]), int(p[2]))
+            elif p[0] == "db":
+                db[p[1]] = p[2]
+            elif p[0] == "get":
+                print(*read(cache, p[1], int(p[2])))
+            elif p[0] == "update":
+                write(cache, p[1], p[2], int(p[3]))
+            elif p[0] == "stats":
+                print(f"hits={stats['hits']} misses={stats['misses']} db_reads={stats['db_reads']}")
+
+  - id: ttl
+    title: Expire entries after their TTL
+    instructions: |
+      Cached data goes stale. Every entry stores `expires_at = now + ttl`.
+      In `get`, treat an entry with `expires_at <= now` as a **miss**: delete
+      it and return `None`. The cache-aside code then reloads it from the
+      database with a fresh TTL.
+
+      With `cache 5 10`: a value cached at time 0 is a hit at time 9 and a
+      miss at time 10.
+    checks:
+      - type: program.io
+        title: Expired entries are reloaded
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "cache 5 10\ndb k v\nget k 0\nget k 9\nget k 10\nget k 19\nget k 20\nstats\n", stdout: "v MISS\nv HIT\nv MISS\nv HIT\nv MISS\nhits=2 misses=3 db_reads=3\n" }
+          - { name: hit-refreshes-nothing, stdin: "cache 5 3\ndb k v\nget k 0\nget k 1\nget k 2\nget k 3\nget k 4\nstats\n", stdout: "v MISS\nv HIT\nv HIT\nv MISS\nv HIT\nhits=3 misses=2 db_reads=2\n", hidden: true }
+          - { name: mixed, stdin: "cache 2 5\ndb a 1\ndb b 2\nget a 0\nget b 1\nget a 4\nget b 6\nget a 5\nstats\n", stdout: "1 MISS\n2 MISS\n1 HIT\n2 MISS\n1 MISS\nhits=1 misses=4 db_reads=4\n", hidden: true }
+    hints:
+      - "Unpack the entry: `value, expires_at = self.data[key]`."
+      - "A hit does **not** extend the TTL. Only a reload from the database does."
+    solution:
+      main.py: *solution
+
+  - id: invalidate
+    title: Invalidate on write
+    instructions: |
+      Run this: `update` changes the price in the database, but readers keep
+      getting the **old** price from the cache until the TTL runs out.
+
+      ```text
+      cache 5 1000
+      db price 349
+      get price 1
+      update price 299 2
+      get price 3
+      ```
+
+      Fill in `write()`: after updating the database, **delete the key from
+      the cache**. The next read misses and loads the new value. (Deleting is
+      safer than updating the cache: two concurrent writers can't leave the
+      cache holding the older value.)
+    checks:
+      - type: program.io
+        title: Readers see the new value right after a write
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "cache 5 1000\ndb price 349\nget price 1\nupdate price 299 2\nget price 3\nget price 4\nstats\n", stdout: "349 MISS\n299 MISS\n299 HIT\nhits=1 misses=2 db_reads=2\n" }
+          - { name: write-before-read, stdin: "cache 5 1000\ndb a 1\nupdate a 2 1\nget a 2\nget a 3\nstats\n", stdout: "2 MISS\n2 HIT\nhits=1 misses=1 db_reads=1\n", hidden: true }
+          - { name: many-writes, stdin: "cache 2 1000\ndb a 1\ndb b 1\nget a 1\nget b 2\nupdate a 2 3\nupdate b 3 4\nget a 5\nget b 6\nget a 7\nstats\n", stdout: "1 MISS\n1 MISS\n2 MISS\n3 MISS\n2 HIT\nhits=1 misses=4 db_reads=4\n", hidden: true }
+    hints:
+      - "The `Cache` class already has a `delete` method."
+      - "`cache.delete(key)` after `db[key] = value`."
+    solution:
+      main.py: *solution

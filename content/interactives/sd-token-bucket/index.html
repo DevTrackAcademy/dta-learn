@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="dta-kit.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="dk-stage">
+      <div class="dk-row head">
+        <p class="dk-eyebrow">Token bucket rate limiter</p>
+        <span class="dk-chip dk-mono" id="tokens"></span>
+      </div>
+
+      <div class="goal dk-card dk-sunk" id="goal" hidden>
+        <p class="dk-eyebrow">Your goal</p>
+        <p>Tune the limit for the <b>order-tracking</b> API. A real user opens the app and fires a <b>burst of 6</b> requests, then about <b>1 per second</b>. A scraper sends <b>10 per second</b>, non-stop. Let the user through completely, and hold the scraper to <b>at most 3 requests per second</b> on average.</p>
+      </div>
+
+      <div class="controls">
+        <label class="dk-slider">
+          <span>Capacity (burst) <output id="cap-out"></output></span>
+          <input id="cap" type="range" min="1" max="20" step="1" />
+        </label>
+        <label class="dk-slider">
+          <span>Refill rate <output id="rate-out"></output></span>
+          <input id="rate" type="range" min="1" max="10" step="1" />
+        </label>
+      </div>
+
+      <div class="scene">
+        <div class="bucket" aria-label="bucket"><div class="tokens" id="bucket"></div></div>
+        <ol class="log" id="log" aria-live="polite"></ol>
+      </div>
+
+      <div class="stats">
+        <div><span class="k">Allowed</span><span class="v" id="ok">0</span></div>
+        <div><span class="k">429 Too Many Requests</span><span class="v" id="no">0</span></div>
+      </div>
+      <p class="note" id="note"></p>
+
+      <div class="dk-row">
+        <button class="dk-btn" id="one">Send 1 request</button>
+        <button class="dk-btn" id="burst">Burst of 10</button>
+        <button class="dk-btn" id="bot">Start the scraper</button>
+        <button class="dk-btn dk-primary" id="test" hidden>Test my limit</button>
+        <button class="dk-btn dk-ghost" id="reset">Reset</button>
+      </div>
+      <p class="verdict" id="verdict" aria-live="polite"></p>
+    </main>
+    <script src="dta-kit.js"></script>
+    <script src="script.js"></script>
+  </body>
+</html>

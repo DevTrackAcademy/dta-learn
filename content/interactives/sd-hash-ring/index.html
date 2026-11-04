@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="dta-kit.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="dk-stage">
+      <div class="dk-row head">
+        <p class="dk-eyebrow">Where does each key live?</p>
+        <span class="dk-chip dk-mono" id="nodes-chip"></span>
+      </div>
+
+      <div class="goal dk-card dk-sunk" id="goal" hidden>
+        <p class="dk-eyebrow">Your goal</p>
+        <p>Your cache cluster grows from <b>4 to 5 nodes</b>. Every key that moves is a cache miss that hits the database. Choose a scheme so that <b>at most 30% of keys move</b> and the <b>busiest node holds at most 1.4× the keys</b> of the quietest. Then add the fifth node.</p>
+      </div>
+
+      <div class="dk-row" role="group" aria-label="Scheme">
+        <button class="dk-btn scheme" data-scheme="mod" aria-pressed="true">hash(key) % N</button>
+        <button class="dk-btn scheme" data-scheme="ring" aria-pressed="false">Consistent hashing</button>
+      </div>
+      <label class="dk-slider" id="vnodes-wrap">
+        <span>Virtual nodes per server <output id="vnodes-out"></output></span>
+        <input id="vnodes" type="range" min="1" max="200" step="1" />
+      </label>
+
+      <div class="stage">
+        <svg id="ring" viewBox="-130 -130 260 260" role="img" aria-label="Hash ring with keys coloured by owner"></svg>
+        <div class="side">
+          <p class="dk-eyebrow">Keys per node (of 1,000)</p>
+          <div id="loads" class="loads"></div>
+          <div class="moved"><span>Moved by the last change</span><b id="moved">–</b></div>
+        </div>
+      </div>
+      <p class="note" id="note"></p>
+
+      <div class="dk-row">
+        <button class="dk-btn dk-primary" id="add">Add a node</button>
+        <button class="dk-btn" id="remove">Remove a node</button>
+        <button class="dk-btn dk-ghost" id="reset">Reset to 4 nodes</button>
+      </div>
+      <p class="verdict" id="verdict" aria-live="polite"></p>
+    </main>
+    <script src="dta-kit.js"></script>
+    <script src="script.js"></script>
+  </body>
+</html>

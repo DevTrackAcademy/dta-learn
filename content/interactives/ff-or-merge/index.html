@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="dta-kit.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="dk-stage">
+      <div class="dk-row head">
+        <p class="dk-eyebrow" id="round">Situation 1 of 3</p>
+        <span class="dk-chip dk-mono">you are on main · git merge feature</span>
+      </div>
+      <div class="canvas"><svg id="graph" role="img" aria-label="Commit graph"></svg></div>
+      <p id="question" class="question">What will Git do?</p>
+      <div class="dk-row" id="choices">
+        <button class="dk-btn" data-answer="ff">Fast-forward main</button>
+        <button class="dk-btn" data-answer="merge">Create a merge commit</button>
+      </div>
+      <p id="explain" class="explain" aria-live="polite"></p>
+      <div class="dk-row">
+        <button id="retry" class="dk-btn dk-ghost" hidden>Try this one again</button>
+        <button id="next" class="dk-btn dk-primary" hidden>Next situation →</button>
+      </div>
+    </main>
+    <script src="dta-kit.js"></script>
+    <script type="module" src="script.js"></script>
+  </body>
+</html>

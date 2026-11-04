@@ -1,0 +1,276 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: sd2-geo-and-bloom
+  title: Find nearby riders, then build a Bloom filter
+  description: |
+    "Riders within 2 km" without scanning every rider in the country: index
+    live locations into grid cells, search a cell and its 8 neighbours, then
+    filter by real distance. Then build a Bloom filter, the tiny structure
+    that answers "definitely not" or "maybe".
+  tags: [system-design, geo, bloom-filter, data-structures, python]
+  difficulty: advanced
+  estimatedMinutes: 35
+runtime:
+  type: compile
+  language: python3
+  limits: { cpuSeconds: 2, wallSeconds: 5, memoryMiB: 128 }
+files:
+  - path: main.py
+    main: true
+    content: |
+      import hashlib
+      import math
+      import sys
+      from collections import defaultdict
+
+      CELL = 20_000   # cell size in micro-degrees: 0.02° ≈ 2.2 km
+
+
+      def micro(deg_text):
+          """'17.3850' -> 17385000. Whole numbers avoid floating-point surprises at cell edges."""
+          return round(float(deg_text) * 1_000_000)
+
+
+      def cell_of(lat_u, lon_u):
+          """Done for you: the grid cell a point falls in."""
+          return (lat_u // CELL, lon_u // CELL)
+
+
+      def km(lat1_u, lon1_u, lat2_u, lon2_u):
+          """Done for you: great-circle (haversine) distance in km."""
+          p1, p2 = math.radians(lat1_u / 1e6), math.radians(lat2_u / 1e6)
+          dp, dl = p2 - p1, math.radians((lon2_u - lon1_u) / 1e6)
+          a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+          return 6371 * 2 * math.asin(math.sqrt(a))
+
+
+      riders = {}                # rider -> (lat_u, lon_u)
+      cells = defaultdict(set)   # cell -> riders currently in it (step 1)
+
+
+      def update(rider, lat_u, lon_u):
+          """Step 1. Store the rider's location AND keep `cells` right: when a rider moves to a
+          new cell, remove them from the old cell's set and add them to the new one."""
+          riders[rider] = (lat_u, lon_u)
+
+
+      def nearby(lat_u, lon_u, radius_km):
+          """Step 2. Riders within radius_km, nearest first (ties by name), plus how many distances
+          you computed. Only check riders in the point's cell and its 8 neighbours.
+          Return (list of (distance, rider), checked)."""
+          found, checked = [], 0
+          for rider, (rl, rn) in riders.items():
+              checked += 1
+              d = km(lat_u, lon_u, rl, rn)
+              if d <= radius_km:
+                  found.append((d, rider))
+          return sorted(found), checked
+
+
+      class Bloom:
+          """Step 3. m bits and k hash functions."""
+
+          def __init__(self, m, k):
+              self.m, self.k = m, k
+              self.bits = [0] * m
+
+          def positions(self, key):
+              return [int(hashlib.md5(f"{i}:{key}".encode()).hexdigest(), 16) % self.m for i in range(self.k)]
+
+          def add(self, key):
+              # TODO: set the bit at every position
+              pass
+
+          def might_contain(self, key):
+              # TODO: True only if EVERY position's bit is set
+              return True
+
+
+      # ── Input/output is done for you ──
+      # rider <id> <lat> <lon> | cellof <id> | near <lat> <lat> <radius_km>
+      # bloom <m> <k> | add <key> | check <key> | fill
+      bloom = None
+      for line in sys.stdin:
+          p = line.split()
+          if not p:
+              continue
+          if p[0] == "rider":
+              update(p[1], micro(p[2]), micro(p[3]))
+          elif p[0] == "cellof":
+              where = [c for c, members in cells.items() if p[1] in members]
+              print(f"{p[1]} in {sorted(where)}")
+          elif p[0] == "near":
+              found, checked = nearby(micro(p[1]), micro(p[2]), float(p[3]))
+              print("near: " + (" ".join(f"{r}({d:.2f}km)" for d, r in found) or "-") + f" checked={checked}")
+          elif p[0] == "bloom":
+              bloom = Bloom(int(p[1]), int(p[2]))
+          elif p[0] == "add":
+              bloom.add(p[1])
+          elif p[0] == "check":
+              print(f"{p[1]}: {'maybe' if bloom.might_contain(p[1]) else 'no'}")
+          elif p[0] == "fill":
+              print(f"bits_set={sum(bloom.bits)}/{bloom.m}")
+ui:
+  layout: editor-output
+steps:
+  - id: index
+    title: Index riders by grid cell
+    instructions: |
+      160,000 riders send GPS updates every few seconds. A "who's near this
+      restaurant?" query can't measure the distance to all of them. Instead,
+      split the map into **cells** (here 0.02° ≈ 2.2 km squares; real
+      systems use geohash or H3 hexagons) and keep a set of riders per cell.
+
+      Fill in `update`: when a rider **moves to a different cell**, remove
+      them from the old cell's set and add them to the new one. A rider must
+      be in exactly one cell. `cellof r1` prints where they are.
+    checks:
+      - type: program.io
+        title: Each rider is in exactly one, correct, cell
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "rider r1 17.3850 78.4867\ncellof r1\nrider r1 17.4500 78.3800\ncellof r1\n", stdout: "r1 in [(869, 3924)]\nr1 in [(872, 3919)]\n" }
+          - { name: same-cell-move, stdin: "rider a 17.3850 78.4867\nrider a 17.3851 78.4868\ncellof a\nrider b 17.3999 78.4999\nrider b 17.4001 78.5001\ncellof b\n", stdout: "a in [(869, 3924)]\nb in [(870, 3925)]\n", hidden: true }
+          - { name: many, stdin: "rider a 12.9716 77.5946\nrider b 12.9716 77.5946\nrider a 13.0500 77.6000\ncellof a\ncellof b\n", stdout: "a in [(652, 3880)]\nb in [(648, 3879)]\n", hidden: true }
+    hints:
+      - "Before storing the new location, look up the old one: `old = riders.get(rider)`."
+      - "If there was an old location, `cells[cell_of(*old)].discard(rider)`; then `cells[cell_of(lat_u, lon_u)].add(rider)`."
+    solution:
+      main.py: &solution |
+        import hashlib
+        import math
+        import sys
+        from collections import defaultdict
+
+        CELL = 20_000
+
+
+        def micro(deg_text):
+            return round(float(deg_text) * 1_000_000)
+
+
+        def cell_of(lat_u, lon_u):
+            return (lat_u // CELL, lon_u // CELL)
+
+
+        def km(lat1_u, lon1_u, lat2_u, lon2_u):
+            p1, p2 = math.radians(lat1_u / 1e6), math.radians(lat2_u / 1e6)
+            dp, dl = p2 - p1, math.radians((lon2_u - lon1_u) / 1e6)
+            a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+            return 6371 * 2 * math.asin(math.sqrt(a))
+
+
+        riders = {}
+        cells = defaultdict(set)
+
+
+        def update(rider, lat_u, lon_u):
+            old = riders.get(rider)
+            if old is not None:
+                cells[cell_of(*old)].discard(rider)
+            riders[rider] = (lat_u, lon_u)
+            cells[cell_of(lat_u, lon_u)].add(rider)
+
+
+        def nearby(lat_u, lon_u, radius_km):
+            cy, cx = cell_of(lat_u, lon_u)
+            found, checked = [], 0
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    for rider in cells.get((cy + dy, cx + dx), ()):
+                        checked += 1
+                        d = km(lat_u, lon_u, *riders[rider])
+                        if d <= radius_km:
+                            found.append((d, rider))
+            return sorted(found), checked
+
+
+        class Bloom:
+            def __init__(self, m, k):
+                self.m, self.k = m, k
+                self.bits = [0] * m
+
+            def positions(self, key):
+                return [int(hashlib.md5(f"{i}:{key}".encode()).hexdigest(), 16) % self.m for i in range(self.k)]
+
+            def add(self, key):
+                for pos in self.positions(key):
+                    self.bits[pos] = 1
+
+            def might_contain(self, key):
+                return all(self.bits[pos] for pos in self.positions(key))
+
+
+        bloom = None
+        for line in sys.stdin:
+            p = line.split()
+            if not p:
+                continue
+            if p[0] == "rider":
+                update(p[1], micro(p[2]), micro(p[3]))
+            elif p[0] == "cellof":
+                where = [c for c, members in cells.items() if p[1] in members]
+                print(f"{p[1]} in {sorted(where)}")
+            elif p[0] == "near":
+                found, checked = nearby(micro(p[1]), micro(p[2]), float(p[3]))
+                print("near: " + (" ".join(f"{r}({d:.2f}km)" for d, r in found) or "-") + f" checked={checked}")
+            elif p[0] == "bloom":
+                bloom = Bloom(int(p[1]), int(p[2]))
+            elif p[0] == "add":
+                bloom.add(p[1])
+            elif p[0] == "check":
+                print(f"{p[1]}: {'maybe' if bloom.might_contain(p[1]) else 'no'}")
+            elif p[0] == "fill":
+                print(f"bits_set={sum(bloom.bits)}/{bloom.m}")
+
+  - id: nearby
+    title: Search the cell and its 8 neighbours
+    instructions: |
+      The starter `nearby` gives correct answers, but it measures the
+      distance to **every rider in the country** (look at `checked=`).
+
+      Rewrite it to look only in the query point's cell **and the 8 cells
+      around it** (a point near a cell edge may have riders just across
+      it). Then keep riders within `radius_km` by real distance. The result
+      is the same; `checked` drops from everyone to a handful.
+
+      With 2.2 km cells, a 3 × 3 block always covers a radius of up to 2 km.
+    checks:
+      - type: program.io
+        title: Same answer, a fraction of the work
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "rider near1 17.3860 78.4870\nrider near2 17.3990 78.4990\nrider edge 17.4010 78.5010\nrider far1 17.6000 78.6000\nrider far2 12.9716 77.5946\nrider far3 19.0760 72.8777\nnear 17.3850 78.4867 2.0\n", stdout: "near: near1(0.12km) checked=3\n" }
+          - { name: across-the-edge, stdin: "rider a 17.4005 78.4995\nrider b 17.3995 78.5005\nrider c 17.3500 78.4500\nrider z 28.6139 77.2090\nnear 17.4000 78.5000 1.0\n", stdout: "near: a(0.08km) b(0.08km) checked=2\n", hidden: true }
+          - { name: none, stdin: "rider a 12.9716 77.5946\nrider b 12.9800 77.6000\nnear 17.3850 78.4867 2.0\n", stdout: "near: - checked=0\n", hidden: true }
+          - { name: rider-moved-away, stdin: "rider m 17.3860 78.4870\nrider n 17.3870 78.4880\nrider m 19.0760 72.8777\nnear 17.3850 78.4867 2.0\n", stdout: "near: n(0.26km) checked=1\n", hidden: true }
+    hints:
+      - "`cy, cx = cell_of(lat_u, lon_u)`, then loop `for dy in (-1, 0, 1): for dx in (-1, 0, 1):`."
+      - "Riders in a neighbour cell: `cells.get((cy + dy, cx + dx), ())`. Count `checked` once per distance you compute."
+    solution:
+      main.py: *solution
+
+  - id: bloom
+    title: A Bloom filter
+    instructions: |
+      Before fetching a URL, a web crawler asks "have I seen this URL?" for
+      billions of URLs. A **Bloom filter** answers in a few bits per item: it
+      can say **maybe** when the answer is no (a false positive), but it
+      **never says no for something it contains**.
+
+      Fill in `add` (set the bit at each of the `k` positions) and
+      `might_contain` (True only if **all** `k` bits are set).
+    checks:
+      - type: program.io
+        title: No false negatives, few false positives
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "bloom 64 3\nadd https://a.example\nadd https://b.example\ncheck https://a.example\ncheck https://b.example\ncheck https://c.example\nfill\n", stdout: "https://a.example: maybe\nhttps://b.example: maybe\nhttps://c.example: no\nbits_set=6/64\n" }
+          - { name: crowded, stdin: "bloom 16 2\nadd a\nadd b\nadd c\nadd d\nadd e\nadd f\ncheck a\ncheck f\ncheck x\ncheck y\ncheck z\nfill\n", stdout: "a: maybe\nf: maybe\nx: no\ny: no\nz: no\nbits_set=10/16\n", hidden: true }
+          - { name: empty, stdin: "bloom 32 4\ncheck anything\nfill\n", stdout: "anything: no\nbits_set=0/32\n", hidden: true }
+    hints:
+      - "`for pos in self.positions(key): self.bits[pos] = 1`"
+      - "`return all(self.bits[pos] for pos in self.positions(key))`"
+    solution:
+      main.py: *solution

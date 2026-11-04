@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="dta-kit.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="dk-stage">
+      <div class="dk-row head">
+        <p class="dk-eyebrow" id="count"></p>
+        <span class="dk-chip" id="cmd"></span>
+      </div>
+      <div class="terminal" id="terminal"></div>
+      <p id="task" class="task"></p>
+      <div class="legend">
+        <span><i class="sw ours"></i> yours (HEAD)</span>
+        <span><i class="sw theirs"></i> <span id="theirs-name">theirs</span></span>
+        <span><i class="sw marker"></i> conflict marker</span>
+      </div>
+      <div class="file">
+        <div class="file-name" id="file-name"></div>
+        <ol id="lines" class="lines"></ol>
+      </div>
+      <div class="dk-row">
+        <button id="commit" class="dk-btn dk-primary dk-mono"></button>
+        <button id="reset" class="dk-btn dk-ghost">Reset file</button>
+      </div>
+      <p id="result" class="result" aria-live="polite"></p>
+      <div class="dk-row"><button id="next" class="dk-btn dk-primary" hidden>Next conflict →</button></div>
+    </main>
+    <script src="dta-kit.js"></script>
+    <script type="module" src="script.js"></script>
+  </body>
+</html>

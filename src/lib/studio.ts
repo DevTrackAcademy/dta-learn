@@ -63,3 +63,17 @@ export async function uniqueSlug(table: "courses" | "labs" | "interactives", bas
   }
   return `${root}-${crypto.randomUUID().slice(0, 6)}`;
 }
+
+/** Interactive sessions whose scenes use this animation. */
+export async function sessionsUsingInteractive(interactiveId: string): Promise<{ itemId: string; title: string; courseId: string }[]> {
+  const admin = createAdminClient();
+  const { data: sessions, error } = await admin
+    .from("sessions")
+    .select("item_id")
+    .filter("scenes", "cs", JSON.stringify([{ interactive_id: interactiveId }]));
+  if (error) return []; // e.g. the sessions migration hasn't been run yet
+  const ids = ((sessions ?? []) as { item_id: string }[]).map((s) => s.item_id);
+  if (!ids.length) return [];
+  const { data: items } = await admin.from("items").select("id, title, course_id").in("id", ids);
+  return ((items ?? []) as { id: string; title: string; course_id: string }[]).map((i) => ({ itemId: i.id, title: i.title, courseId: i.course_id }));
+}

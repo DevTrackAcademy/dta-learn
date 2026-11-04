@@ -1,0 +1,5 @@
+{
+  "title": "Quorum replication",
+  "description": "N replicas, a write quorum W and a read quorum R. Write new versions, read (worst case: from the replicas furthest from the write), and take replicas down to see stale reads when R + W ≤ N and unavailability when a quorum can't be reached. Props: { n: 3 | 5, w, r, goal }. With goal: true the learner picks W and R for N = 3 that are consistent and survive one failure. Session outcomes: correct, stale-possible, not-available. Uses the session kit.",
+  "default_props": { "n": 3, "w": 1, "r": 1 }
+}

@@ -1,0 +1,5 @@
+{
+  "title": "Resolve the conflict",
+  "description": "Two conflicted files: keep or delete each line (markers included), then commit. The first needs one side, the second needs both. Session outcomes: correct, markers-left, duplicate-setting, lost-setting, deleted-content, dropped-a-change. Uses the session kit.",
+  "default_props": {}
+}

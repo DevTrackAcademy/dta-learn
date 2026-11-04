@@ -1,0 +1,16 @@
+{
+  "title": "Match it up",
+  "description": "Reusable drag-and-match board configured by props. Cards mode: drag items onto labelled targets. Code mode: drag pieces into the blanks of a code or config file. Pieces placed correctly light up on Check. Props: { eyebrow, mode: \"cards\" | \"code\", zones: [{ id, label }], items: [{ id, label, zone }] (zone null = decoy), lines: [[\"text\", { \"zone\": \"id\" }, …]] }. Session outcomes: correct, incomplete, wrong:<itemId>. Uses the session kit.",
+  "default_props": {
+    "eyebrow": "Drag each item to where it belongs",
+    "mode": "cards",
+    "zones": [
+      { "id": "one", "label": "Target one" },
+      { "id": "two", "label": "Target two" }
+    ],
+    "items": [
+      { "id": "a", "label": "Item A", "zone": "one" },
+      { "id": "b", "label": "Item B", "zone": "two" }
+    ]
+  }
+}

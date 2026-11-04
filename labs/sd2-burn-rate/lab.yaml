@@ -1,0 +1,209 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: sd2-burn-rate
+  title: SLO burn-rate alerts and canary analysis
+  description: |
+    Turn an SLO into alerts that wake people only when it matters:
+    compute error-budget burn rates over sliding windows, apply the
+    multi-window, multi-burn-rate policy SRE teams use, then write the
+    automatic promote-or-rollback decision for a canary deploy.
+  tags: [system-design, observability, slo, deployment, python]
+  difficulty: advanced
+  estimatedMinutes: 30
+runtime:
+  type: compile
+  language: python3
+  limits: { cpuSeconds: 2, wallSeconds: 5, memoryMiB: 128 }
+files:
+  - path: main.py
+    main: true
+    content: |
+      import sys
+
+      SLO = 99.9
+      minutes = []   # one (good, total) pair per minute, oldest first
+
+
+      def burn_rate(window):
+          """Step 1. Burn rate over the last `window` minutes (or all of them, if there are fewer):
+          error_rate / (1 - SLO/100), where error_rate = (total - good) / total over the window.
+          Burn rate 1 spends the budget exactly by the end of the SLO period; 14.4 spends a
+          30-day budget in about 2 days. Return 0.0 if the window has no requests."""
+          # TODO
+          return 0.0
+
+
+      def alert():
+          """Step 2. "PAGE"   if burn_rate(60) > 14.4 and burn_rate(5) > 14.4
+                     "TICKET" if burn_rate(360) > 6 and burn_rate(30) > 6
+                     "OK"     otherwise"""
+          # TODO
+          return "OK"
+
+
+      def canary(base_err, base_total, can_err, can_total, base_p99, can_p99):
+          """Step 3. "WAIT: not enough traffic"  if can_total < 500
+                     "ROLLBACK: errors"           if canary error rate > 2 * baseline error rate + 0.001
+                     "ROLLBACK: latency"          if can_p99 > 1.2 * base_p99
+                     "PROMOTE"                    otherwise"""
+          # TODO
+          return "PROMOTE"
+
+
+      # ── Input/output is done for you ──
+      # slo <pct> | minutes <count> <good> <total> | burn <window> | alert | canary <6 numbers>
+      for line in sys.stdin:
+          p = line.split()
+          if not p:
+              continue
+          if p[0] == "slo":
+              SLO = float(p[1])
+          elif p[0] == "minutes":
+              minutes.extend([(int(p[2]), int(p[3]))] * int(p[1]))
+          elif p[0] == "burn":
+              print(f"burn_{p[1]}m={burn_rate(int(p[1])):.2f}")
+          elif p[0] == "alert":
+              print(alert())
+          elif p[0] == "canary":
+              print(canary(*map(int, p[1:7])))
+ui:
+  layout: editor-output
+steps:
+  - id: burn
+    title: Burn rate over a window
+    instructions: |
+      With a 99.9% SLO, 0.1% of requests may fail: that's the **error
+      budget**. The **burn rate** says how fast you're spending it:
+
+      `burn rate = error rate in the window ÷ (1 − SLO)`
+
+      A burn rate of 1 uses the budget up exactly at the end of the 30 days;
+      10 uses it up in 3 days. Fill in `burn_rate(window)` over the **last**
+      `window` minutes (`minutes 50 999 1000` adds 50 minutes with 1 error
+      out of 1,000 requests each).
+
+      | Input | Output |
+      | --- | --- |
+      | `minutes 50 999 1000`, `minutes 10 980 1000`, `burn 10` | `burn_10m=20.00` |
+      | `burn 60` | `burn_60m=4.17` |
+    checks:
+      - type: program.io
+        title: Burn rate over sliding windows
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "minutes 50 999 1000\nminutes 10 980 1000\nburn 10\nburn 60\n", stdout: "burn_10m=20.00\nburn_60m=4.17\n" }
+          - { name: short-history, stdin: "slo 99\nminutes 3 90 100\nburn 60\nburn 1\n", stdout: "burn_60m=10.00\nburn_1m=10.00\n", hidden: true }
+          - { name: no-traffic, stdin: "minutes 5 0 0\nburn 5\nminutes 1 0 10\nburn 5\n", stdout: "burn_5m=0.00\nburn_5m=1000.00\n", hidden: true }
+          - { name: uneven-traffic, stdin: "slo 99.5\nminutes 30 10000 10000\nminutes 1 50 100\nburn 31\nburn 1\n", stdout: "burn_31m=0.03\nburn_1m=100.00\n", hidden: true }
+    hints:
+      - "`recent = minutes[-window:]` gives the last `window` minutes (or all of them)."
+      - "Sum good and total across the window **first**, then divide. Don't average per-minute rates: a quiet minute would count as much as a busy one."
+    solution:
+      main.py: &solution |
+        import sys
+
+        SLO = 99.9
+        minutes = []
+
+
+        def burn_rate(window):
+            recent = minutes[-window:]
+            total = sum(t for _, t in recent)
+            if total == 0:
+                return 0.0
+            good = sum(g for g, _ in recent)
+            return ((total - good) / total) / (1 - SLO / 100)
+
+
+        def alert():
+            if burn_rate(60) > 14.4 and burn_rate(5) > 14.4:
+                return "PAGE"
+            if burn_rate(360) > 6 and burn_rate(30) > 6:
+                return "TICKET"
+            return "OK"
+
+
+        def canary(base_err, base_total, can_err, can_total, base_p99, can_p99):
+            if can_total < 500:
+                return "WAIT: not enough traffic"
+            base_rate = base_err / base_total if base_total else 0.0
+            if can_err / can_total > 2 * base_rate + 0.001:
+                return "ROLLBACK: errors"
+            if can_p99 > 1.2 * base_p99:
+                return "ROLLBACK: latency"
+            return "PROMOTE"
+
+
+        for line in sys.stdin:
+            p = line.split()
+            if not p:
+                continue
+            if p[0] == "slo":
+                SLO = float(p[1])
+            elif p[0] == "minutes":
+                minutes.extend([(int(p[2]), int(p[3]))] * int(p[1]))
+            elif p[0] == "burn":
+                print(f"burn_{p[1]}m={burn_rate(int(p[1])):.2f}")
+            elif p[0] == "alert":
+                print(alert())
+            elif p[0] == "canary":
+                print(canary(*map(int, p[1:7])))
+
+  - id: policy
+    title: Multi-window, multi-burn-rate alerts
+    instructions: |
+      Alerting on "error rate > 1% for 1 minute" pages people for blips.
+      Alerting on a 6-hour average pages them hours late. The standard
+      policy combines a **long window** (is it significant?) with a **short
+      window** (is it still happening?):
+
+      - **PAGE**: burn > 14.4 over **60 min** AND over **5 min** (2% of a
+        30-day budget gone in an hour)
+      - **TICKET**: burn > 6 over **360 min** AND over **30 min**
+      - otherwise **OK**
+
+      Fill in `alert()`.
+    checks:
+      - type: program.io
+        title: Pages for fast burns, tickets for slow ones, silence for blips
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: fast-burn, stdin: "minutes 300 1000 1000\nminutes 60 980 1000\nalert\n", stdout: "PAGE\n" }
+          - { name: recovered, stdin: "minutes 300 1000 1000\nminutes 55 980 1000\nminutes 5 1000 1000\nalert\n", stdout: "OK\n", hidden: true }
+          - { name: slow-burn, stdin: "minutes 360 992 1000\nalert\n", stdout: "TICKET\n", hidden: true }
+          - { name: blip, stdin: "minutes 355 1000 1000\nminutes 5 900 1000\nalert\n", stdout: "OK\n", hidden: true }
+          - { name: healthy, stdin: "minutes 360 999 1000\nalert\n", stdout: "OK\n", hidden: true }
+    hints:
+      - "Two `if` statements with `and`: check PAGE first, then TICKET."
+    solution:
+      main.py: *solution
+
+  - id: canary
+    title: Promote or roll back the canary
+    instructions: |
+      A canary deploy sends a small share of traffic (say 5%) to the new
+      version and compares it with the old one (the **baseline**). Fill in
+      `canary(...)` in this order:
+
+      1. fewer than **500** canary requests → `WAIT: not enough traffic`
+         (too little data to decide)
+      2. canary error rate > **2 × baseline rate + 0.001** →
+         `ROLLBACK: errors` (the 0.001 stops one unlucky error from
+         rolling back a canary against a perfect baseline)
+      3. canary p99 > **1.2 × baseline p99** → `ROLLBACK: latency`
+      4. otherwise `PROMOTE`
+    checks:
+      - type: program.io
+        title: Automated canary verdicts
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "canary 20 10000 3 1000 180 190\ncanary 20 10000 9 1000 180 190\ncanary 20 10000 3 1000 180 250\ncanary 20 10000 1 100 180 190\n", stdout: "PROMOTE\nROLLBACK: errors\nROLLBACK: latency\nWAIT: not enough traffic\n" }
+          - { name: perfect-baseline, stdin: "canary 0 50000 1 2000 100 100\ncanary 0 50000 3 2000 100 100\n", stdout: "PROMOTE\nROLLBACK: errors\n", hidden: true }
+          - { name: errors-before-latency, stdin: "canary 10 10000 50 1000 100 500\n", stdout: "ROLLBACK: errors\n", hidden: true }
+          - { name: exactly-500, stdin: "canary 10 10000 0 500 200 240\ncanary 10 10000 0 500 200 241\n", stdout: "PROMOTE\nROLLBACK: latency\n", hidden: true }
+    hints:
+      - "Compute `base_rate = base_err / base_total` and compare `can_err / can_total` with `2 * base_rate + 0.001`."
+      - "The order of the checks matters: traffic, then errors, then latency."
+    solution:
+      main.py: *solution

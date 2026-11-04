@@ -1,0 +1,26 @@
+.head { justify-content: space-between; }
+.goal p { margin: 0.2rem 0 0; }
+.mode[aria-pressed="true"] { background: var(--dk-yellow); }
+.controls { display: grid; gap: 0.8rem; }
+.farm { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: flex-end; min-height: 7rem; padding: 0.75rem; border: 3px dashed color-mix(in srgb, var(--dk-ink) 35%, transparent); border-radius: var(--dk-radius); background: var(--dk-paper); }
+.server { position: relative; width: 3.2rem; height: 4.6rem; border: 3px solid var(--dk-ink); border-radius: 10px; background: var(--dk-white); overflow: hidden; transition: width 300ms var(--dk-ease), height 300ms var(--dk-ease); }
+.server .fill { position: absolute; left: 0; right: 0; bottom: 0; background: var(--dk-mint); transition: height 400ms var(--dk-ease), background 200ms; }
+.server .fill.warn { background: var(--dk-yellow); }
+.server .fill.hot { background: var(--dk-coral); }
+.server .pct { position: absolute; inset: auto 0 0.2rem 0; text-align: center; font-family: var(--dk-mono); font-size: 0.68rem; font-weight: 700; }
+.server.dead { background: repeating-linear-gradient(45deg, #ddd, #ddd 6px, #f4f4f4 6px, #f4f4f4 12px); }
+.server.dead .fill { height: 0 !important; }
+.server.dead::after { content: "✕"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 1.6rem; font-weight: 800; color: var(--dk-coral); }
+.server.big { width: 5rem; height: 6.2rem; }
+.server.huge { width: 6.5rem; height: 7.4rem; }
+.lb { align-self: center; padding: 0.3rem 0.6rem; border: 3px solid var(--dk-ink); border-radius: 999px; font-family: var(--dk-mono); font-size: 0.7rem; font-weight: 700; background: var(--dk-sky); color: var(--dk-white); margin-right: 0.4rem; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.5rem; }
+.stats div { border: 2px solid var(--dk-ink); border-radius: 10px; padding: 0.4rem 0.6rem; display: grid; }
+.stats .k { font-size: 0.72rem; opacity: 0.7; }
+.stats .v { font-family: var(--dk-mono); font-weight: 700; }
+.note { margin: 0; min-height: 2.6rem; font-size: 0.92rem; }
+.verdict { margin: 0; min-height: 1.4rem; font-weight: 600; }
+.verdict.ok { color: #0b6b47; }
+.verdict.bad { color: #b4233c; }
+#status.bad { background: var(--dk-coral); color: var(--dk-white); }
+#status.warn { background: var(--dk-yellow); }

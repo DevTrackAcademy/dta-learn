@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/ui";
 import { InteractiveEditor } from "@/components/studio/interactive-editor";
 import { requireStaff } from "@/lib/auth";
-import { StudioError, articlesUsingInteractive, assertInteractiveEditor } from "@/lib/studio";
+import { StudioError, articlesUsingInteractive, assertInteractiveEditor, sessionsUsingInteractive } from "@/lib/studio";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { InteractiveVersion } from "@/lib/types";
 
@@ -21,10 +21,12 @@ export default async function InteractiveEditorPage({ params }: { params: Promis
     throw e;
   }
   const admin = createAdminClient();
-  const [{ data: versions }, usedBy] = await Promise.all([
+  const [{ data: versions }, usedByArticles, usedBySessions] = await Promise.all([
     admin.from("interactive_versions").select("*").eq("interactive_id", id).order("version", { ascending: false }),
     articlesUsingInteractive(id),
+    sessionsUsingInteractive(id),
   ]);
+  const usedBy = [...usedByArticles, ...usedBySessions];
   const courseIds = [...new Set(usedBy.map((u) => u.courseId))];
   const { data: courses } = courseIds.length ? await admin.from("courses").select("id, slug").in("id", courseIds) : { data: [] };
   const slugBy = new Map(((courses ?? []) as { id: string; slug: string }[]).map((c) => [c.id, c.slug]));

@@ -1,0 +1,7 @@
+.board { display: grid; grid-template-columns: 2.25rem 1fr; gap: 0.6rem; }
+.rail { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.rail li { display: grid; place-items: center; height: 2.85rem; border: 3px solid var(--dk-ink); border-radius: 10px; background: var(--dk-yellow); font-family: var(--dk-mono); font-weight: 700; }
+#steps > li { min-height: 2.85rem; }
+#steps > li.dk-ok::after { content: "✓"; margin-left: auto; font-weight: 800; }
+.status { font-size: 0.85rem; }
+.tip { margin: 0; font-size: 0.72rem; opacity: 0.6; }

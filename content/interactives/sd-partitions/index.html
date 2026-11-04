@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="dta-kit.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="dk-stage">
+      <div class="dk-row head">
+        <p class="dk-eyebrow">Topic "order-events" · consumer group "notifications"</p>
+        <span class="dk-chip dk-mono" id="rate"></span>
+      </div>
+
+      <div class="goal dk-card dk-sunk" id="goal" hidden>
+        <p class="dk-eyebrow">Your goal</p>
+        <p id="goal-text"></p>
+      </div>
+
+      <div class="controls">
+        <label class="dk-slider">
+          <span>Partitions <output id="p-out"></output></span>
+          <input id="p" type="range" min="1" max="8" step="1" />
+        </label>
+        <label class="dk-slider">
+          <span>Consumers in the group <output id="c-out"></output></span>
+          <input id="c" type="range" min="1" max="8" step="1" />
+        </label>
+      </div>
+      <label class="dk-chip toggle" id="hot-wrap"><input type="checkbox" id="hot" /> hot key: one restaurant chain sends 40% of all events</label>
+
+      <div class="flow">
+        <div class="lanes" id="lanes"></div>
+        <div class="consumers" id="consumers"></div>
+      </div>
+      <p class="note" id="note"></p>
+
+      <div class="dk-row">
+        <button class="dk-btn dk-primary" id="check" hidden>Check my setup</button>
+      </div>
+      <p class="verdict" id="verdict" aria-live="polite"></p>
+    </main>
+    <script src="dta-kit.js"></script>
+    <script src="script.js"></script>
+  </body>
+</html>

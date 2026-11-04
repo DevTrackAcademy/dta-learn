@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="dta-kit.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="dk-stage">
+      <div class="dk-row head">
+        <p class="dk-eyebrow" id="eyebrow">Replication lag</p>
+        <span class="dk-chip" id="mode-chip"></span>
+      </div>
+
+      <!-- lag mode -->
+      <section id="lag-ui" class="grid">
+        <div class="controls">
+          <label class="dk-slider">
+            <span>Replication lag <output id="lag-out"></output></span>
+            <input id="lag" type="range" min="0" max="5" step="0.5" />
+          </label>
+          <label class="dk-chip toggle"><input type="checkbox" id="ryw" /> read-your-writes (read from the primary for 5 s after your own write)</label>
+        </div>
+        <div class="nodes" id="nodes"></div>
+        <div class="dk-row">
+          <button class="dk-btn dk-primary" id="save">Asha saves a new name</button>
+          <button class="dk-btn" id="read">Asha reloads her profile</button>
+        </div>
+      </section>
+
+      <!-- cap mode -->
+      <section id="cap-ui" class="grid" hidden>
+        <div class="dk-row" role="group" aria-label="Choice during a partition">
+          <button class="dk-btn choice" data-choice="cp" aria-pressed="true">CP: refuse when unsure</button>
+          <button class="dk-btn choice" data-choice="ap" aria-pressed="false">AP: always answer</button>
+        </div>
+        <div class="cap" id="cap"></div>
+        <div class="dk-row">
+          <button class="dk-btn" id="cut">Cut the network</button>
+          <button class="dk-btn dk-primary" id="w-left">Write via A (left side)</button>
+          <button class="dk-btn" id="w-right">Write via C (right side)</button>
+          <button class="dk-btn" id="r-left">Read from A</button>
+        </div>
+      </section>
+
+      <ol class="log" id="log" aria-live="polite"></ol>
+      <p class="note" id="note"></p>
+      <button class="dk-btn dk-ghost" id="reset">Reset</button>
+    </main>
+    <script src="dta-kit.js"></script>
+    <script src="script.js"></script>
+  </body>
+</html>

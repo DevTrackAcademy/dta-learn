@@ -113,7 +113,102 @@ const generators: Record<string, Generator> = {
       answerHint: "an IPv4 address",
     };
   },
+
+  // ── System design: observability (labs/sd1-latency-detective). Log format, one request per line:
+  //    <ISO time> <method> <path> <status> <duration_ms>
+
+  /** p95 latency of one endpoint, nearest-rank method. */
+  "p95-latency": (rand) => {
+    const endpoints = ["/api/orders", "/api/menu", "/api/search", "/api/cart", "/api/profile"];
+    const target = pick(rand, ["/api/orders", "/api/search", "/api/cart"]);
+    const base = Date.UTC(2026, 8, 14, 13, 0, 0);
+    const lines: string[] = [];
+    const durations: number[] = [];
+    let t = 0;
+    const total = int(rand, 260, 340);
+    for (let i = 0; i < total; i++) {
+      t += int(rand, 1, 12);
+      const path = rand() < 0.4 ? target : pick(rand, endpoints);
+      // Mostly fast, with a long tail: what real latency looks like.
+      const slow = rand() < 0.08;
+      const ms = slow ? int(rand, 400, 2500) : int(rand, 15, 220);
+      const status = rand() < 0.03 ? 500 : 200;
+      if (path === target) durations.push(ms);
+      lines.push(`${isoTime(base, t)} GET ${path} ${status} ${ms}`);
+    }
+    durations.sort((a, b) => a - b);
+    const p95 = durations[Math.ceil(0.95 * durations.length) - 1];
+    return {
+      prompt: `What is the **p95 latency** (in ms) of \`GET ${target}\` in \`~/logs/latency.log\`? Use the nearest-rank method: sort that endpoint's durations from smallest to largest; p95 is the value at position ⌈0.95 × n⌉, counting from 1.`,
+      files: [{ path: "~/logs/latency.log", content: lines.join("\n") + "\n" }],
+      answer: String(p95),
+      answerHint: "a whole number of milliseconds",
+    };
+  },
+
+  /** Successful requests to one endpoint that breached a latency threshold. */
+  "slow-requests": (rand) => {
+    const endpoints = ["/api/checkout", "/api/orders", "/api/menu", "/api/track"];
+    const threshold = pick(rand, [500, 800, 1000]);
+    const base = Date.UTC(2026, 8, 14, 19, 0, 0);
+    const lines: string[] = [];
+    let count = 0;
+    let t = 0;
+    const total = int(rand, 240, 320);
+    for (let i = 0; i < total; i++) {
+      t += int(rand, 1, 15);
+      const path = rand() < 0.45 ? "/api/checkout" : pick(rand, endpoints);
+      const ms = rand() < 0.25 ? int(rand, threshold - 150, threshold + 900) : int(rand, 40, threshold - 1);
+      const status = pick(rand, [200, 200, 200, 200, 201, 502, 504]);
+      // Exactly at the threshold is not "more than": a deliberate edge case.
+      const dur = rand() < 0.04 ? threshold : ms;
+      if (path === "/api/checkout" && status < 300 && dur > threshold) count++;
+      lines.push(`${isoTime(base, t)} POST ${path} ${status} ${dur}`);
+    }
+    return {
+      prompt: `How many **successful** (2xx) requests to \`/api/checkout\` in \`~/logs/checkout.log\` took **more than ${threshold} ms**?`,
+      files: [{ path: "~/logs/checkout.log", content: lines.join("\n") + "\n" }],
+      answer: String(count),
+      answerHint: "a whole number",
+    };
+  },
+
+  /** The minute with the most server errors during an incident. */
+  "error-burst": (rand) => {
+    const endpoints = ["/api/orders", "/api/menu", "/api/pay", "/api/track", "/api/search"];
+    const base = Date.UTC(2026, 8, 14, 20, 0, 0);
+    const burstMinute = int(rand, 8, 50);
+    const lines: string[] = [];
+    const perMinute = new Map<string, number>();
+    let t = 0;
+    while (t < 3600) {
+      t += int(rand, 2, 14);
+      if (t >= 3600) break;
+      const minute = Math.floor(t / 60);
+      const inBurst = minute === burstMinute || (minute === burstMinute + 1 && rand() < 0.5);
+      const errorRate = inBurst ? 0.55 : 0.04;
+      const status = rand() < errorRate ? pick(rand, [500, 502, 503]) : pick(rand, [200, 200, 201, 304, 404]);
+      const stamp = isoTime(base, t);
+      if (status >= 500) {
+        const key = stamp.slice(11, 16);
+        perMinute.set(key, (perMinute.get(key) ?? 0) + 1);
+      }
+      lines.push(`${stamp} GET ${pick(rand, endpoints)} ${status} ${int(rand, 20, 900)}`);
+    }
+    const max = Math.max(...perMinute.values());
+    const top = [...perMinute.entries()].filter(([, c]) => c === max).map(([m]) => m).sort()[0];
+    return {
+      prompt: "During tonight's incident, in which **minute** did the most **5xx** responses happen in `~/logs/errors.log`? Answer as `HH:MM` (UTC, as written in the log).",
+      files: [{ path: "~/logs/errors.log", content: lines.join("\n") + "\n" }],
+      answer: top,
+      answerHint: "a time like 20:15",
+    };
+  },
 };
+
+function isoTime(base: number, offsetSec: number): string {
+  return new Date(base + offsetSec * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
+}
 
 export const CHALLENGE_GENERATORS = Object.keys(generators);
 

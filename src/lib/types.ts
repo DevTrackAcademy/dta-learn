@@ -5,7 +5,7 @@
 export type Role = "student" | "instructor" | "admin";
 export type CourseStatus = "draft" | "published" | "archived";
 export type Level = "beginner" | "intermediate" | "advanced";
-export type ItemKind = "article" | "lab" | "quiz";
+export type ItemKind = "article" | "lab" | "quiz" | "session";
 export type RuntimeType = "terminal" | "compile" | "web";
 
 export interface Profile {
@@ -68,6 +68,25 @@ export interface Article {
   item_id: string;
   blocks: import("@/lib/blocks/schema").Block[];
   reading_minutes: number | null;
+}
+
+/** An interactive session item (supabase/migrations/…_interactive_sessions.sql). */
+export interface Session {
+  item_id: string;
+  scenes: import("@/lib/sessions/schema").Scene[];
+  settings: import("@/lib/sessions/schema").SessionSettings;
+  updated_at: string;
+}
+
+export interface SessionProgress {
+  user_id: string;
+  item_id: string;
+  course_id: string;
+  current_scene: string | null;
+  scene_states: Record<string, import("@/lib/sessions/schema").SceneState>;
+  started_at: string;
+  completed_at: string | null;
+  updated_at: string;
 }
 
 export interface Quiz {

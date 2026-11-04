@@ -3,9 +3,20 @@
 // Registered in content/courses.ts. Articles are Markdown files in ./articles (see load-article.ts for the ::: callout
 // and ::video directives). Labs are in labs/gh-found-* and are referenced by slug.
 // See COURSE-PLAN.md for the outline and the concepts each video must cover.
+// Optional interactive practice sessions (one per section, before the quiz) are in ./sessions.ts.
 
 import type { SeedCourse } from "../courses";
 import { article } from "./load-article";
+import {
+  practiceCommitsUndo,
+  practiceMerges,
+  practiceModernDev,
+  practiceProjects,
+  practicePullRequests,
+  practiceRemotes,
+  practiceRepoFiles,
+  practiceSecurity,
+} from "./sessions";
 
 export const githubFoundations: SeedCourse = {
   slug: "github-foundations",
@@ -65,6 +76,7 @@ export const githubFoundations: SeedCourse = {
         { kind: "lab", title: "Lab: Your first commit", summary: "Configure Git, create a repo and commit.", lab: "gh-found-first-commit", minutes: 15 },
         { kind: "article", title: "Undoing changes and .gitignore", summary: "restore, amend, reset, revert, and when each is safe.", minutes: 7, blocks: article("04-undo-buffet.md") },
         { kind: "lab", title: "Lab: Undo changes", summary: "Discard edits, amend a commit, revert a commit and add a .gitignore.", lab: "gh-found-time-travel", minutes: 20 },
+        practiceCommitsUndo,
         {
           kind: "quiz", title: "Quiz: Commits and undo", minutes: 6, passScore: 70, showAnswers: true,
           questions: [
@@ -86,6 +98,7 @@ export const githubFoundations: SeedCourse = {
         { kind: "lab", title: "Lab: Branch, merge and tag", summary: "Create a branch, merge it, tag a release and clean up.", lab: "gh-found-branches", minutes: 20 },
         { kind: "article", title: "Resolving merge conflicts", summary: "Read the markers, resolve, commit or abort.", minutes: 6, blocks: article("06-merge-conflicts.md") },
         { kind: "lab", title: "Lab: Resolve a merge conflict", summary: "Trigger a conflict, resolve it and finish the merge.", lab: "gh-found-merge-conflicts", minutes: 15 },
+        practiceMerges,
         {
           kind: "quiz", title: "Quiz: Branches and conflicts", minutes: 6, passScore: 70, showAnswers: true,
           questions: [
@@ -106,6 +119,7 @@ export const githubFoundations: SeedCourse = {
         { kind: "article", title: "GitHub accounts and the GitHub Flow", summary: "Personal, organization and enterprise accounts; GitHub Desktop and Mobile.", minutes: 7, blocks: article("07-hello-github.md") },
         { kind: "article", title: "Remotes and forks: clone, fetch, pull, push", summary: "Connecting to GitHub, and contributing to other people's repos.", minutes: 7, blocks: article("08-remotes-and-forks.md") },
         { kind: "lab", title: "Lab: Clone, push and pull", summary: "Clone, push, pull and merge using a local remote.", lab: "gh-found-remotes", minutes: 20 },
+        practiceRemotes,
         {
           kind: "quiz", title: "Quiz: GitHub and remotes", minutes: 6, passScore: 70, showAnswers: true,
           questions: [
@@ -126,6 +140,7 @@ export const githubFoundations: SeedCourse = {
         { kind: "article", title: "Key repository files, templates and insights", summary: "README, LICENSE, CONTRIBUTING, CODEOWNERS, SECURITY, templates and insights.", minutes: 8, blocks: article("09-repo-anatomy.md") },
         { kind: "article", title: "GitHub Flavored Markdown", summary: "Markdown basics and GitHub's extra features.", minutes: 6, blocks: article("10-markdown.md") },
         { kind: "lab", title: "Lab: Set up repository files", summary: "Community health files, templates, CODEOWNERS and a workflow.", lab: "gh-found-repo-hygiene", minutes: 25 },
+        practiceRepoFiles,
         {
           kind: "quiz", title: "Quiz: Repositories and Markdown", minutes: 6, passScore: 70, showAnswers: true,
           questions: [
@@ -148,6 +163,7 @@ export const githubFoundations: SeedCourse = {
         { kind: "article", title: "Pull requests and code review", summary: "Drafts, linking issues, reviews and merge methods.", minutes: 8, blocks: article("12-pull-requests.md") },
         { kind: "article", title: "Gists, wikis and GitHub Pages", summary: "Three ways to share and document things.", minutes: 5, blocks: article("13-gists-wikis-pages.md") },
         { kind: "lab", title: "Bonus lab: Build a GitHub Pages portfolio", summary: "Optional: a two-page static site with a dark-mode toggle.", lab: "gh-found-pages-portfolio", minutes: 25, required: false },
+        practicePullRequests,
         {
           kind: "quiz", title: "Quiz: Collaboration", minutes: 7, passScore: 70, showAnswers: true,
           questions: [
@@ -170,6 +186,7 @@ export const githubFoundations: SeedCourse = {
         { kind: "article", title: "GitHub Actions", summary: "Workflows, events, jobs, steps, actions and runners.", minutes: 8, blocks: article("14-github-actions.md") },
         { kind: "article", title: "GitHub Copilot", summary: "Features, agent mode, coding agent, multi-model and plans.", minutes: 7, blocks: article("15-copilot.md") },
         { kind: "article", title: "Codespaces vs github.dev (and dev containers)", summary: "When to edit, when to develop, and how to define the environment.", minutes: 7, blocks: article("16-codespaces-githubdev.md") },
+        practiceModernDev,
         {
           kind: "quiz", title: "Quiz: Modern development", minutes: 6, passScore: 70, showAnswers: true,
           questions: [
@@ -189,6 +206,7 @@ export const githubFoundations: SeedCourse = {
       description: "Projects, layouts, fields, labels, milestones, workflows and insights.",
       items: [
         { kind: "article", title: "GitHub Projects", summary: "Table, board and roadmap layouts; fields, automation and insights.", minutes: 8, blocks: article("17-github-projects.md") },
+        practiceProjects,
         {
           kind: "quiz", title: "Quiz: Projects", minutes: 5, passScore: 70, showAnswers: true,
           questions: [
@@ -208,6 +226,7 @@ export const githubFoundations: SeedCourse = {
       items: [
         { kind: "article", title: "Account security and access roles", summary: "2FA, passkeys, repository and organization roles, teams and EMUs.", minutes: 8, blocks: article("18-accounts-and-access.md") },
         { kind: "article", title: "Protecting your code", summary: "Visibility, branch protection, rulesets, Dependabot and secret scanning.", minutes: 8, blocks: article("19-protecting-code.md") },
+        practiceSecurity,
         {
           kind: "quiz", title: "Quiz: Security and administration", minutes: 7, passScore: 70, showAnswers: true,
           questions: [

@@ -1,0 +1,224 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: sd1-token-bucket
+  title: Build a token-bucket rate limiter
+  description: |
+    Implement the rate limiter used by most public APIs: a bucket of tokens
+    that refills at a steady rate and allows short bursts. Then give every
+    client its own bucket and tell rejected clients when to come back
+    (Retry-After).
+  tags: [system-design, rate-limiting, resilience, python]
+  difficulty: intermediate
+  estimatedMinutes: 25
+runtime:
+  type: compile
+  language: python3
+  limits: { cpuSeconds: 2, wallSeconds: 5, memoryMiB: 128 }
+files:
+  - path: main.py
+    main: true
+    content: |
+      import sys
+
+
+      class TokenBucket:
+          def __init__(self, capacity, refill_per_sec, now_ms):
+              self.capacity = capacity
+              self.rate = refill_per_sec
+              self.milli = capacity * 1000   # tokens x 1000, so the maths stays in whole numbers
+              self.last_ms = now_ms          # when we last refilled
+
+          def refill(self, now_ms):
+              """Step 1. Add (now_ms - last_ms) * rate milli-tokens, never more than capacity * 1000.
+              (rate tokens per second = rate milli-tokens per millisecond.)"""
+              # TODO
+              pass
+
+          def allow(self, now_ms):
+              """Step 1. Refill, then spend one token (1000 milli-tokens) if there is one.
+              Return True if the request is allowed, False if it gets a 429."""
+              # TODO
+              return True
+
+          def retry_after_ms(self, now_ms):
+              """Step 3. Milliseconds until one whole token is available (0 if one is available now).
+              Refill first, and round UP."""
+              # TODO
+              return 0
+
+
+      CAPACITY, RATE = 0, 0
+      shared = None
+
+
+      def bucket_for(key, now_ms):
+          """Step 2. Every client (user, IP or API key) needs its OWN bucket.
+          A new bucket starts full, with last_ms = now_ms."""
+          global shared
+          if shared is None:
+              shared = TokenBucket(CAPACITY, RATE, now_ms)
+          return shared
+
+
+      # ── Input/output is done for you ──
+      # limit <capacity> <refill_per_sec> | req <key> <now_ms> | wait <key> <now_ms>
+      for line in sys.stdin:
+          p = line.split()
+          if not p:
+              continue
+          if p[0] == "limit":
+              CAPACITY, RATE = int(p[1]), int(p[2])
+          elif p[0] == "req":
+              print("ALLOW" if bucket_for(p[1], int(p[2])).allow(int(p[2])) else "429")
+          elif p[0] == "wait":
+              print(f"retry_after_ms={bucket_for(p[1], int(p[2])).retry_after_ms(int(p[2]))}")
+ui:
+  layout: editor-output
+steps:
+  - id: explore
+    title: No limits at all
+    instructions: |
+      Run this input: a client sends 5 requests in the same millisecond to an
+      API that should allow a burst of 3.
+
+      ```text
+      limit 3 1
+      req alice 0
+      req alice 0
+      req alice 0
+      req alice 0
+      req alice 0
+      ```
+
+      Every request is allowed. A script in a loop could take down the API.
+  - id: bucket
+    title: Refill and spend tokens
+    instructions: |
+      A **token bucket** holds up to `capacity` tokens and gains `rate`
+      tokens per second. Each request spends one token; with no token left,
+      the request gets **429 Too Many Requests**. A full bucket allows a
+      **burst** of `capacity` requests; after that, requests are allowed at
+      the refill rate.
+
+      Fill in `refill` and `allow`. Tokens are stored as **milli-tokens**
+      (×1000), so 1 token/s refills exactly 1 milli-token per millisecond.
+
+      | Input (`limit 3 1`) | Output |
+      | --- | --- |
+      | `req a 0` ×4 | `ALLOW` `ALLOW` `ALLOW` `429` |
+      | `req a 999` | `429` (only 0.999 tokens) |
+      | `req a 1000` | `ALLOW` |
+    checks:
+      - type: program.io
+        title: Bursts up to capacity, then the refill rate
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "limit 3 1\nreq a 0\nreq a 0\nreq a 0\nreq a 0\nreq a 999\nreq a 1000\n", stdout: "ALLOW\nALLOW\nALLOW\n429\n429\nALLOW\n" }
+          - { name: never-above-capacity, stdin: "limit 2 10\nreq a 0\nreq a 60000\nreq a 60000\nreq a 60000\nreq a 60100\n", stdout: "ALLOW\nALLOW\nALLOW\n429\nALLOW\n", hidden: true }
+          - { name: fast-refill, stdin: "limit 1 20\nreq a 0\nreq a 10\nreq a 50\nreq a 60\nreq a 100\n", stdout: "ALLOW\n429\nALLOW\n429\nALLOW\n", hidden: true }
+    hints:
+      - "`refill`: `self.milli = min(self.capacity * 1000, self.milli + (now_ms - self.last_ms) * self.rate)`, then `self.last_ms = now_ms`."
+      - "`allow`: refill, then `if self.milli >= 1000: self.milli -= 1000; return True`, else `return False`."
+    solution:
+      main.py: &solution |
+        import sys
+
+
+        class TokenBucket:
+            def __init__(self, capacity, refill_per_sec, now_ms):
+                self.capacity = capacity
+                self.rate = refill_per_sec
+                self.milli = capacity * 1000
+                self.last_ms = now_ms
+
+            def refill(self, now_ms):
+                self.milli = min(self.capacity * 1000, self.milli + (now_ms - self.last_ms) * self.rate)
+                self.last_ms = now_ms
+
+            def allow(self, now_ms):
+                self.refill(now_ms)
+                if self.milli >= 1000:
+                    self.milli -= 1000
+                    return True
+                return False
+
+            def retry_after_ms(self, now_ms):
+                self.refill(now_ms)
+                missing = 1000 - self.milli
+                if missing <= 0:
+                    return 0
+                return -(-missing // self.rate)
+
+
+        CAPACITY, RATE = 0, 0
+        buckets = {}
+
+
+        def bucket_for(key, now_ms):
+            if key not in buckets:
+                buckets[key] = TokenBucket(CAPACITY, RATE, now_ms)
+            return buckets[key]
+
+
+        for line in sys.stdin:
+            p = line.split()
+            if not p:
+                continue
+            if p[0] == "limit":
+                CAPACITY, RATE = int(p[1]), int(p[2])
+            elif p[0] == "req":
+                print("ALLOW" if bucket_for(p[1], int(p[2])).allow(int(p[2])) else "429")
+            elif p[0] == "wait":
+                print(f"retry_after_ms={bucket_for(p[1], int(p[2])).retry_after_ms(int(p[2]))}")
+
+  - id: per-key
+    title: One bucket per client
+    instructions: |
+      Right now all clients share one bucket, so one noisy client uses up
+      everyone's tokens. Change `bucket_for(key, now_ms)` to keep a
+      **dictionary of buckets**, one per key, each created full on its
+      first request.
+
+      (In production the buckets live in **Redis**, so every API server sees
+      the same counts. The logic is the same.)
+    checks:
+      - type: program.io
+        title: A noisy client doesn't affect others
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "limit 2 1\nreq noisy 0\nreq noisy 0\nreq noisy 0\nreq quiet 0\nreq quiet 0\nreq quiet 0\n", stdout: "ALLOW\nALLOW\n429\nALLOW\nALLOW\n429\n" }
+          - { name: late-newcomer, stdin: "limit 1 1\nreq a 0\nreq a 500\nreq b 500\nreq b 500\nreq a 1000\n", stdout: "ALLOW\n429\nALLOW\n429\nALLOW\n", hidden: true }
+          - { name: three-keys, stdin: "limit 1 2\nreq a 0\nreq b 0\nreq c 0\nreq a 100\nreq b 500\nreq c 499\n", stdout: "ALLOW\nALLOW\nALLOW\n429\nALLOW\n429\n", hidden: true }
+    hints:
+      - "Make a module-level `buckets = {}`."
+      - "`if key not in buckets: buckets[key] = TokenBucket(CAPACITY, RATE, now_ms)`, then `return buckets[key]`."
+    solution:
+      main.py: *solution
+
+  - id: retry-after
+    title: Tell clients when to retry
+    instructions: |
+      A good 429 response includes a `Retry-After` header, so well-behaved
+      clients wait instead of hammering you. Fill in
+      `retry_after_ms(now_ms)`: refill, then return how many milliseconds
+      until the bucket holds one whole token, **rounded up**, or `0` if it
+      already does.
+
+      | Input (`limit 1 3`) | Output |
+      | --- | --- |
+      | `req a 0`, `wait a 0` | `ALLOW`, `retry_after_ms=334` |
+      | `wait a 334` | `retry_after_ms=0` |
+    checks:
+      - type: program.io
+        title: Retry-After is exact and rounds up
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "limit 1 3\nreq a 0\nwait a 0\nwait a 334\n", stdout: "ALLOW\nretry_after_ms=334\nretry_after_ms=0\n" }
+          - { name: partial, stdin: "limit 5 10\nreq a 0\nreq a 0\nreq a 0\nreq a 0\nreq a 0\nwait a 0\nwait a 40\nreq a 100\nwait a 100\n", stdout: "ALLOW\nALLOW\nALLOW\nALLOW\nALLOW\nretry_after_ms=100\nretry_after_ms=60\nALLOW\nretry_after_ms=100\n", hidden: true }
+          - { name: unused-key, stdin: "limit 2 1\nwait fresh 7\n", stdout: "retry_after_ms=0\n", hidden: true }
+    hints:
+      - "Missing milli-tokens: `1000 - self.milli`. If that's `<= 0`, return 0."
+      - "Each millisecond adds `self.rate` milli-tokens, so round up: `-(-missing // self.rate)`."
+    solution:
+      main.py: *solution

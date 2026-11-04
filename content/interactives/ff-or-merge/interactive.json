@@ -1,0 +1,5 @@
+{
+  "title": "Fast-forward or merge commit?",
+  "description": "Predict what `git merge feature` does in three situations, then watch it happen. Session outcomes: correct, ff-but-diverged, merge-but-linear. Uses the session kit.",
+  "default_props": {}
+}

@@ -24,3 +24,16 @@ export async function saveAppSetting(key: string, value: unknown, updatedBy: str
   const { error } = await createAdminClient().from("app_settings").upsert({ key, value, updated_by: updatedBy, updated_at: new Date().toISOString() });
   if (error) throw new Error(error.message);
 }
+
+// ── Interactive sessions (course-design.md §8.6) ─────────────────────────────
+export interface SessionsSettings {
+  /** Show "Interactive session" in Studio's Add item menu. Learners always see sessions that exist. */
+  enabled: boolean;
+}
+
+const SESSIONS_DEFAULTS: SessionsSettings = { enabled: false };
+
+export async function getSessionsSettings(): Promise<SessionsSettings> {
+  const { data } = await createAdminClient().from("app_settings").select("value").eq("key", "sessions").maybeSingle<{ value: Partial<SessionsSettings> }>();
+  return { ...SESSIONS_DEFAULTS, ...(data?.value ?? {}) };
+}

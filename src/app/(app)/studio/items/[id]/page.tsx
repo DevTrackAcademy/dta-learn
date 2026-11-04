@@ -2,12 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ExternalLink } from "lucide-react";
-import { Chip, Eyebrow, PageHeader } from "@/components/ui";
+import { Alert, Chip, Eyebrow, PageHeader } from "@/components/ui";
 import { KIND_META } from "@/components/course/item-icon";
 import { ItemSettings } from "@/components/studio/item-settings";
 import { ArticleEditor } from "@/components/studio/article-editor";
 import { QuizEditor, type EditableQuiz } from "@/components/studio/quiz-editor";
 import { LabPicker } from "@/components/studio/lab-picker";
+import { SessionEditor } from "@/components/studio/session-editor";
+import { SessionInsights } from "@/components/studio/session-insights";
+import { loadSession, sessionInsights } from "@/lib/sessions/server";
+import { parseSettings } from "@/lib/sessions/schema";
 import { requireStaff } from "@/lib/auth";
 import { StudioError, assertCourseEditor } from "@/lib/studio";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -30,16 +34,17 @@ export default async function ItemEditorPage({ params }: { params: Promise<{ id:
     throw e;
   }
 
-  let editor: React.ReactNode = null;
-  if (item.kind === "article") {
-    const [{ data }, { data: library }] = await Promise.all([
-      admin.from("articles").select("blocks").eq("item_id", id).maybeSingle<{ blocks: unknown }>(),
-      admin.from("interactives").select("id, title, slug, description, current_version_id").order("title").returns<Pick<Interactive, "id" | "title" | "slug" | "description" | "current_version_id">[]>(),
-    ]);
+  /** The animation library, for the article block picker and session scenes. */
+  async function loadLibrary() {
+    const { data: library } = await admin
+      .from("interactives")
+      .select("id, title, slug, description, current_version_id")
+      .order("title")
+      .returns<Pick<Interactive, "id" | "title" | "slug" | "description" | "current_version_id">[]>();
     const currentIds = (library ?? []).map((i) => i.current_version_id).filter((v): v is string => Boolean(v));
     const { data: aspects } = currentIds.length ? await admin.from("interactive_versions").select("id, default_aspect").in("id", currentIds) : { data: [] };
     const aspectBy = new Map(((aspects ?? []) as { id: string; default_aspect: string | null }[]).map((v) => [v.id, v.default_aspect]));
-    const interactives = (library ?? []).map((i) => ({
+    return (library ?? []).map((i) => ({
       id: i.id,
       title: i.title,
       slug: i.slug,
@@ -47,7 +52,35 @@ export default async function ItemEditorPage({ params }: { params: Promise<{ id:
       default_aspect: i.current_version_id ? aspectBy.get(i.current_version_id) ?? null : null,
       published: Boolean(i.current_version_id),
     }));
+  }
+
+  let editor: React.ReactNode = null;
+  let extra: React.ReactNode = null;
+  if (item.kind === "article") {
+    const [{ data }, interactives] = await Promise.all([admin.from("articles").select("blocks").eq("item_id", id).maybeSingle<{ blocks: unknown }>(), loadLibrary()]);
     editor = <ArticleEditor itemId={id} initial={parseBlocks(data?.blocks ?? []).blocks} interactives={interactives} />;
+  } else if (item.kind === "session") {
+    const [session, interactives] = await Promise.all([loadSession(id), loadLibrary()]);
+    editor = session ? (
+      <div className="space-y-4">
+        {session.errors.length > 0 && (
+          <Alert tone="warning" title="Some stored scenes don't validate and were left out">
+            {session.errors.join("; ")}. Saving will remove them.
+          </Alert>
+        )}
+        <SessionEditor itemId={id} initial={session.scenes} initialSettings={session.settings ?? parseSettings({})} interactives={interactives} />
+      </div>
+    ) : (
+      <p className="rounded-2xl border-4 border-dashed border-ink/30 p-6 text-sm text-ink/70">
+        This session has no content row. Run the interactive sessions migration, then delete and re-add the item.
+      </p>
+    );
+    extra = session ? (
+      <section className="space-y-3">
+        <Eyebrow>Insights</Eyebrow>
+        <SessionInsights insights={await sessionInsights(id, session.scenes)} scenes={session.scenes} />
+      </section>
+    ) : null;
   } else if (item.kind === "quiz") {
     const [{ data: quiz }, { data: questions }] = await Promise.all([
       admin.from("quizzes").select("*").eq("item_id", id).maybeSingle<Quiz>(),
@@ -92,7 +125,7 @@ export default async function ItemEditorPage({ params }: { params: Promise<{ id:
         <Link href={`/studio/courses/${course.id}`} className="eyebrow hover:underline">← {course.title}</Link>
         <PageHeader
           title={item.title}
-          eyebrow={<Chip tone={item.kind === "quiz" ? "yellow" : item.kind === "lab" ? "sky" : "default"}>{KIND_META[item.kind].label}</Chip>}
+          eyebrow={<Chip tone={item.kind === "quiz" ? "yellow" : item.kind === "lab" ? "sky" : item.kind === "session" ? "mint" : "default"}>{KIND_META[item.kind].label}</Chip>}
           actions={
             <Link href={`/learn/${course.slug}/${item.id}`} target="_blank" className="btn btn-secondary btn-sm">
               View as learner <ExternalLink className="size-3.5" />
@@ -108,6 +141,7 @@ export default async function ItemEditorPage({ params }: { params: Promise<{ id:
         <Eyebrow>Content</Eyebrow>
         {editor}
       </section>
+      {extra}
     </div>
   );
 }

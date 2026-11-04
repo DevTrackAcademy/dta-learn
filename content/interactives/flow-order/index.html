@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="dta-kit.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="dk-stage">
+      <p class="dk-eyebrow">A teammate fixes a typo on the website. Order what happens.</p>
+      <div class="board">
+        <ol class="rail" aria-hidden="true"><li>1</li><li>2</li><li>3</li><li>4</li><li>5</li><li>6</li></ol>
+        <ul id="steps">
+          <li data-id="pr">Open a pull request</li>
+          <li data-id="branch">Create a branch from main</li>
+          <li data-id="merge">Merge into main</li>
+          <li data-id="commit">Commit the change</li>
+          <li data-id="delete">Delete the branch</li>
+          <li data-id="review">Review and discuss</li>
+        </ul>
+      </div>
+      <div class="dk-row">
+        <button id="check" class="dk-btn dk-primary">Check the order</button>
+        <span id="status" class="status" aria-live="polite"></span>
+      </div>
+      <p class="tip">Drag to reorder, or focus a step, press Enter, move it with the arrow keys and press Enter again.</p>
+    </main>
+    <script src="dta-kit.js"></script>
+    <script type="module" src="script.js"></script>
+  </body>
+</html>

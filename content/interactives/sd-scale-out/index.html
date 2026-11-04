@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="dta-kit.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="dk-stage">
+      <div class="dk-row head">
+        <p class="dk-eyebrow">Scale up or scale out</p>
+        <span class="dk-chip" id="status">OK</span>
+      </div>
+
+      <div class="goal dk-card dk-sunk" id="goal" hidden>
+        <p class="dk-eyebrow">Your goal</p>
+        <p id="goal-text"></p>
+      </div>
+
+      <div class="dk-row" role="group" aria-label="Strategy">
+        <button class="dk-btn mode" data-mode="up" aria-pressed="false">Scale up (bigger box)</button>
+        <button class="dk-btn mode" data-mode="out" aria-pressed="true">Scale out (more boxes)</button>
+      </div>
+
+      <div class="controls">
+        <label class="dk-slider" id="traffic-wrap">
+          <span>Peak traffic <output id="qps-out"></output></span>
+          <input id="qps" type="range" min="1000" max="60000" step="1000" />
+        </label>
+        <label class="dk-slider" id="size-wrap" hidden>
+          <span>Server size <output id="size-out"></output></span>
+          <input id="size" type="range" min="0" max="4" step="1" />
+        </label>
+        <label class="dk-slider" id="count-wrap">
+          <span>Servers behind the load balancer <output id="count-out"></output></span>
+          <input id="count" type="range" min="1" max="16" step="1" />
+        </label>
+      </div>
+
+      <div class="farm" id="farm" aria-live="polite"></div>
+
+      <div class="stats">
+        <div><span class="k">Busiest server</span><span class="v" id="util"></span></div>
+        <div><span class="k">p99 latency</span><span class="v" id="lat"></span></div>
+        <div><span class="k">Requests dropped</span><span class="v" id="drop"></span></div>
+        <div><span class="k">Monthly cost</span><span class="v" id="cost"></span></div>
+      </div>
+      <p class="note" id="note"></p>
+
+      <div class="dk-row">
+        <button class="dk-btn" id="kill">Fail a server</button>
+        <button class="dk-btn dk-primary" id="check" hidden>Check my setup</button>
+      </div>
+      <p class="verdict" id="verdict" aria-live="polite"></p>
+    </main>
+    <script src="dta-kit.js"></script>
+    <script src="script.js"></script>
+  </body>
+</html>

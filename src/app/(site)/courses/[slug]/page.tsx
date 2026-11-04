@@ -52,7 +52,7 @@ export default async function CoursePage({ params, searchParams }: Props) {
 
   const nextItem = progress ? items.find((i) => !progress.completed.has(i.id)) ?? items[0] : items[0];
   const resumeItem = access.enrollment?.last_item_id ? items.find((i) => i.id === access.enrollment?.last_item_id) ?? nextItem : nextItem;
-  const counts = { article: 0, lab: 0, quiz: 0 };
+  const counts = { article: 0, lab: 0, quiz: 0, session: 0 };
   items.forEach((i) => counts[i.kind]++);
 
   const canOpen = (isPreview: boolean) => access.hasAccess || (isPreview && Boolean(viewer));
@@ -84,6 +84,7 @@ export default async function CoursePage({ params, searchParams }: Props) {
               <span>{pluralize(counts.article, "article")}</span>
               <span>{pluralize(counts.lab, "lab")}</span>
               <span>{pluralize(counts.quiz, "quiz", "quizzes")}</span>
+              {counts.session > 0 && <span>{pluralize(counts.session, "interactive session")}</span>}
               {course.estimated_hours ? <span className="inline-flex items-center gap-1"><Clock className="size-3.5" />{course.estimated_hours} hours</span> : null}
             </div>
           </div>

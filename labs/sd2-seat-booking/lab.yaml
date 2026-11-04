@@ -1,0 +1,222 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: sd2-seat-booking
+  title: Ticket booking without double booking
+  description: |
+    The heart of every ticketing system: temporary seat holds that expire,
+    payments that only confirm a valid hold, and payment retries that never
+    charge twice. Hidden tests replay race conditions and network retries.
+  tags: [system-design, concurrency, booking, idempotency, python]
+  difficulty: advanced
+  estimatedMinutes: 30
+runtime:
+  type: compile
+  language: python3
+  limits: { cpuSeconds: 2, wallSeconds: 5, memoryMiB: 128 }
+files:
+  - path: main.py
+    main: true
+    content: |
+      import sys
+
+      HOLD_SECONDS = 300   # a hold lasts 5 minutes: long enough to pay, short enough not to hoard
+
+      seats = {}           # seat -> {"state": "free" | "held" | "sold", "user": str | None, "until": int}
+      charges = []         # every successful charge: (user, seat)
+      payments = {}        # step 3: idempotency key -> the response we gave the first time
+
+
+      def current(seat, now):
+          """Done for you: the seat's record, with an expired hold treated as free."""
+          s = seats[seat]
+          if s["state"] == "held" and now >= s["until"]:
+              s.update(state="free", user=None, until=0)
+          return s
+
+
+      def hold(seat, user, now):
+          """Step 1. A free seat (or one this user already holds) becomes held by `user` until
+          now + HOLD_SECONDS: return f"held {seat} by {user} until {until}". Otherwise return "taken"."""
+          # TODO
+          s = seats[seat]
+          s.update(state="held", user=user, until=now + HOLD_SECONDS)
+          return f"held {seat} by {user} until {now + HOLD_SECONDS}"
+
+
+      def pay(seat, user, now, key):
+          """Step 2. Charge and mark the seat sold ONLY if `user` holds it right now
+          -> f"confirmed {seat} for {user}". Otherwise -> "rejected: no valid hold" (and no charge).
+          Step 3. Same idempotency key again -> return exactly the first response; never charge twice."""
+          # TODO
+          charges.append((user, seat))
+          seats[seat].update(state="sold", user=user)
+          return f"confirmed {seat} for {user}"
+
+
+      def status(seat, now):
+          s = current(seat, now)
+          return {"free": "free", "held": f"held by {s['user']}", "sold": f"sold to {s['user']}"}[s["state"]]
+
+
+      # ── Input/output is done for you ──
+      # seats A1 A2 | hold <seat> <user> <now> | pay <seat> <user> <now> <key> | status <seat> <now> | report
+      for line in sys.stdin:
+          p = line.split()
+          if not p:
+              continue
+          if p[0] == "seats":
+              for name in p[1:]:
+                  seats[name] = {"state": "free", "user": None, "until": 0}
+          elif p[0] == "hold":
+              print(hold(p[1], p[2], int(p[3])))
+          elif p[0] == "pay":
+              print(pay(p[1], p[2], int(p[3]), p[4]))
+          elif p[0] == "status":
+              print(f"{p[1]}: {status(p[1], int(p[2]))}")
+          elif p[0] == "report":
+              print(f"charges={len(charges)} " + " ".join(f"{u}:{s}" for u, s in charges))
+ui:
+  layout: editor-output
+steps:
+  - id: holds
+    title: Holds that expire
+    instructions: |
+      Two fans click seat A1 within the same second. Only one may get it.
+      Run this input against the starter: Ben's hold silently replaces Asha's.
+
+      ```text
+      seats A1
+      hold A1 asha 0
+      hold A1 ben 1
+      ```
+
+      Fill in `hold`: use `current(seat, now)` (it frees expired holds), and
+      only hold a seat that is **free** or **already held by the same user**
+      (which refreshes the hold). Otherwise return `taken`.
+
+      In a database this is one atomic statement:
+      `UPDATE seats SET holder=?, until=? WHERE id=? AND (state='free' OR until < now())`.
+      The row is checked and changed in one step, so two requests can't both win.
+    checks:
+      - type: program.io
+        title: One holder at a time, and holds expire
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "seats A1\nhold A1 asha 0\nhold A1 ben 1\nstatus A1 2\nhold A1 ben 300\nstatus A1 301\n", stdout: "held A1 by asha until 300\ntaken\nA1: held by asha\nheld A1 by ben until 600\nA1: held by ben\n" }
+          - { name: refresh, stdin: "seats B2\nhold B2 asha 0\nhold B2 asha 200\nhold B2 ben 350\nstatus B2 499\nstatus B2 500\n", stdout: "held B2 by asha until 300\nheld B2 by asha until 500\ntaken\nB2: held by asha\nB2: free\n", hidden: true }
+          - { name: sold-is-final, stdin: "seats C3\nhold C3 asha 0\npay C3 asha 10 k1\nhold C3 ben 1000\nstatus C3 1000\n", stdout: "held C3 by asha until 300\nconfirmed C3 for asha\ntaken\nC3: sold to asha\n", hidden: true }
+    hints:
+      - "`s = current(seat, now)`, then `if s[\"state\"] == \"free\" or (s[\"state\"] == \"held\" and s[\"user\"] == user):`."
+      - "A sold seat is never free again, so `hold` must return `taken` for it."
+    solution:
+      main.py: &solution |
+        import sys
+
+        HOLD_SECONDS = 300
+
+        seats = {}
+        charges = []
+        payments = {}
+
+
+        def current(seat, now):
+            s = seats[seat]
+            if s["state"] == "held" and now >= s["until"]:
+                s.update(state="free", user=None, until=0)
+            return s
+
+
+        def hold(seat, user, now):
+            s = current(seat, now)
+            if s["state"] == "free" or (s["state"] == "held" and s["user"] == user):
+                until = now + HOLD_SECONDS
+                s.update(state="held", user=user, until=until)
+                return f"held {seat} by {user} until {until}"
+            return "taken"
+
+
+        def pay(seat, user, now, key):
+            if key in payments:
+                return payments[key]
+            s = current(seat, now)
+            if s["state"] == "held" and s["user"] == user:
+                charges.append((user, seat))
+                s.update(state="sold", until=0)
+                result = f"confirmed {seat} for {user}"
+            else:
+                result = "rejected: no valid hold"
+            payments[key] = result
+            return result
+
+
+        def status(seat, now):
+            s = current(seat, now)
+            return {"free": "free", "held": f"held by {s['user']}", "sold": f"sold to {s['user']}"}[s["state"]]
+
+
+        for line in sys.stdin:
+            p = line.split()
+            if not p:
+                continue
+            if p[0] == "seats":
+                for name in p[1:]:
+                    seats[name] = {"state": "free", "user": None, "until": 0}
+            elif p[0] == "hold":
+                print(hold(p[1], p[2], int(p[3])))
+            elif p[0] == "pay":
+                print(pay(p[1], p[2], int(p[3]), p[4]))
+            elif p[0] == "status":
+                print(f"{p[1]}: {status(p[1], int(p[2]))}")
+            elif p[0] == "report":
+                print(f"charges={len(charges)} " + " ".join(f"{u}:{s}" for u, s in charges))
+
+  - id: pay
+    title: Pay only with a valid hold
+    instructions: |
+      A payment must confirm **only** a hold that belongs to the payer and
+      hasn't expired. Asha's hold expires at 300; if she pays at 305, Ben may
+      already have held the seat, so charging Asha would double-book it.
+
+      Fill in `pay`: if `current(seat, now)` is held by `user`, record the
+      charge, mark the seat `sold`, and return `confirmed …`. Otherwise
+      return `rejected: no valid hold` and charge **nothing**.
+    checks:
+      - type: program.io
+        title: Late or foreign payments are rejected
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "seats A1\nhold A1 asha 0\npay A1 asha 305 k1\nhold A1 ben 306\npay A1 ben 320 k2\nreport\n", stdout: "held A1 by asha until 300\nrejected: no valid hold\nheld A1 by ben until 606\nconfirmed A1 for ben\ncharges=1 ben:A1\n" }
+          - { name: not-your-hold, stdin: "seats A1\nhold A1 asha 0\npay A1 ben 5 k1\npay A1 asha 6 k2\nreport\n", stdout: "held A1 by asha until 300\nrejected: no valid hold\nconfirmed A1 for asha\ncharges=1 asha:A1\n", hidden: true }
+          - { name: never-held, stdin: "seats A1 A2\npay A2 asha 0 k1\nhold A1 asha 0\npay A1 asha 299 k2\nstatus A1 300\nreport\n", stdout: "rejected: no valid hold\nheld A1 by asha until 300\nconfirmed A1 for asha\nA1: sold to asha\ncharges=1 asha:A1\n", hidden: true }
+    hints:
+      - "`s = current(seat, now)`, then check `s[\"state\"] == \"held\" and s[\"user\"] == user`."
+      - "Only append to `charges` on the success path."
+    solution:
+      main.py: *solution
+
+  - id: idempotent-pay
+    title: Payment retries never charge twice
+    instructions: |
+      The payment request times out on Asha's phone, and the app retries
+      with the **same idempotency key**. The first request had actually
+      succeeded, so without protection she's charged twice. (Even after the
+      fix in step 2, the retry finds the seat already `sold` and gets
+      `rejected`, which is wrong too: her payment did go through.)
+
+      Store each key's response in `payments`. When a key comes back, return
+      **exactly** the stored response without doing anything else. Store
+      rejections too, so a retry can't turn a rejection into a charge.
+    checks:
+      - type: program.io
+        title: Same key, same answer, one charge
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "seats A1\nhold A1 asha 0\npay A1 asha 10 pay-7f3\npay A1 asha 12 pay-7f3\nreport\n", stdout: "held A1 by asha until 300\nconfirmed A1 for asha\nconfirmed A1 for asha\ncharges=1 asha:A1\n" }
+          - { name: rejection-is-remembered, stdin: "seats A1\npay A1 asha 0 k9\nhold A1 asha 1\npay A1 asha 2 k9\npay A1 asha 3 k10\nreport\n", stdout: "rejected: no valid hold\nheld A1 by asha until 301\nrejected: no valid hold\nconfirmed A1 for asha\ncharges=1 asha:A1\n", hidden: true }
+          - { name: different-keys, stdin: "seats A1 A2\nhold A1 asha 0\nhold A2 asha 0\npay A1 asha 1 a\npay A2 asha 2 b\npay A1 asha 3 a\nreport\n", stdout: "held A1 by asha until 300\nheld A2 by asha until 300\nconfirmed A1 for asha\nconfirmed A2 for asha\nconfirmed A1 for asha\ncharges=2 asha:A1 asha:A2\n", hidden: true }
+    hints:
+      - "First line of `pay`: `if key in payments: return payments[key]`."
+      - "Compute the result, then `payments[key] = result` before returning it, on both paths."
+    solution:
+      main.py: *solution

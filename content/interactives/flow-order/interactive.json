@@ -1,0 +1,5 @@
+{
+  "title": "Put the GitHub Flow in order",
+  "description": "Drag the six GitHub Flow steps into order and check; correct positions light up. Session outcomes: correct, branch-not-first, pr-before-commits, merge-before-review, delete-too-early, out-of-order. Uses the session kit.",
+  "default_props": {}
+}

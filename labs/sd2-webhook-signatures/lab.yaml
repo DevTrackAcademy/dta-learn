@@ -1,0 +1,257 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: sd2-webhook-signatures
+  title: Verify webhooks and rotate refresh tokens
+  description: |
+    Two security mechanisms every payments-grade system needs. Verify signed
+    webhooks (HMAC, timestamp tolerance, replay protection), then implement
+    refresh-token rotation that detects a stolen token being reused.
+  tags: [system-design, security, webhooks, oauth, python]
+  difficulty: advanced
+  estimatedMinutes: 30
+runtime:
+  type: compile
+  language: python3
+  limits: { cpuSeconds: 2, wallSeconds: 5, memoryMiB: 128 }
+files:
+  - path: main.py
+    main: true
+    content: |
+      import hashlib
+      import hmac
+      import sys
+
+      SECRET = b"whsec_lab_secret"   # shared with the payment provider
+      TOLERANCE = 300                # seconds a signature stays valid
+
+
+      def provider_sign(t, body):
+          """Done for you: how the payment provider signs a webhook."""
+          mac = hmac.new(SECRET, f"{t}.{body}".encode(), hashlib.sha256).hexdigest()
+          return f"t={t},v1={mac}"
+
+
+      processed = set()   # step 2: event ids we've already handled
+
+
+      def receive(now, event_id, header, body):
+          """Steps 1-2. Return one of:
+            "reject: malformed"  header isn't exactly "t=<int>,v1=<hex>"
+            "reject: signature"  v1 != HMAC-SHA256(SECRET, f"{t}.{body}")  (use hmac.compare_digest)
+            "reject: stale"      |now - t| > TOLERANCE
+            "duplicate <id>"     step 2: a verified event we already processed
+            "accept <id>"        verified and new
+          Check in that order."""
+          # TODO
+          return f"accept {event_id}"
+
+
+      # ── Step 3: refresh tokens ──
+      tokens = {}   # token -> {"user": str, "family": str, "state": "active" | "used" | "revoked"}
+      counter = [0]
+
+
+      def issue(user, family):
+          counter[0] += 1
+          token = f"rt{counter[0]}"
+          tokens[token] = {"user": user, "family": family, "state": "active"}
+          return token
+
+
+      def login(user):
+          return f"issued {issue(user, f'fam-{user}-{counter[0] + 1}')}"
+
+
+      def refresh(token):
+          """Step 3. Rotation with reuse detection:
+            active token  -> mark it "used", issue a new token in the SAME family: "issued <new>"
+            used token    -> someone replayed an old token (it was stolen!): revoke EVERY token in the
+                             family and return "reuse detected: family revoked"
+            anything else -> "rejected"  """
+          info = tokens.get(token)
+          if info is None:
+              return "rejected"
+          return f"issued {issue(info['user'], info['family'])}"
+
+
+      # ── Input/output is done for you ──
+      # webhook <now> <id> <t> <body>             correctly signed by the provider
+      # forged <now> <id> <t> <body> <hex>        attacker-made signature
+      # tampered <now> <id> <t> <body> <newbody>  signed for body, delivered with newbody
+      # raw <now> <id> <header> <body> | login <user> | refresh <token>
+      for line in sys.stdin:
+          p = line.split()
+          if not p:
+              continue
+          if p[0] == "webhook":
+              print(receive(int(p[1]), p[2], provider_sign(int(p[3]), p[4]), p[4]))
+          elif p[0] == "forged":
+              print(receive(int(p[1]), p[2], f"t={p[3]},v1={p[5]}", p[4]))
+          elif p[0] == "tampered":
+              print(receive(int(p[1]), p[2], provider_sign(int(p[3]), p[4]), p[5]))
+          elif p[0] == "raw":
+              print(receive(int(p[1]), p[2], p[3], p[4]))
+          elif p[0] == "login":
+              print(login(p[1]))
+          elif p[0] == "refresh":
+              print(refresh(p[1]))
+ui:
+  layout: editor-output
+steps:
+  - id: verify
+    title: Verify the signature and timestamp
+    instructions: |
+      Your `/webhooks/payments` endpoint is public. Anyone can POST
+      `{"order":"o1","status":"paid"}` to it, so you must prove the request came
+      from the provider and wasn't changed.
+
+      The provider sends `t=<unix time>,v1=<HMAC-SHA256 of "t.body">`.
+      Fill in `receive` for step 1: parse the header, recompute the HMAC with
+      the shared secret, compare with `hmac.compare_digest`, and reject
+      timestamps more than 5 minutes away from now. A signed timestamp stops
+      an attacker from re-sending yesterday's genuine webhook.
+    checks:
+      - type: program.io
+        title: Only genuine, fresh, untampered webhooks are accepted
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "webhook 1000 evt_1 990 {\"order\":\"o1\",\"status\":\"paid\"}\nforged 1000 evt_2 990 {\"order\":\"o1\",\"status\":\"paid\"} deadbeef\ntampered 1000 evt_3 990 {\"amount\":10} {\"amount\":99999}\nwebhook 1000 evt_4 500 {\"order\":\"o2\"}\n", stdout: "accept evt_1\nreject: signature\nreject: signature\nreject: stale\n" }
+          - { name: malformed, stdin: "raw 1000 e1 garbage {}\nraw 1000 e2 t=abc,v1=00 {}\nraw 1000 e3 v1=00,t=5 {}\nraw 1000 e4 t=5 {}\n", stdout: "reject: malformed\nreject: malformed\nreject: malformed\nreject: malformed\n", hidden: true }
+          - { name: tolerance-edges, stdin: "webhook 1000 a 700 {}\nwebhook 1000 b 699 {}\nwebhook 1000 c 1300 {}\nwebhook 1000 d 1301 {}\n", stdout: "accept a\nreject: stale\naccept c\nreject: stale\n", hidden: true }
+          - { name: signature-before-time, stdin: "forged 1000 x 1 {} 00\n", stdout: "reject: signature\n", hidden: true }
+    hints:
+      - "Split on `,` into exactly two parts that start with `t=` and `v1=`; check that the `t` value is a number (`isdigit()`)."
+      - "`expected = hmac.new(SECRET, f\"{t}.{body}\".encode(), hashlib.sha256).hexdigest()`, then `hmac.compare_digest(expected, v1)`."
+      - "Stale means `abs(now - t) > TOLERANCE`: exactly 300 seconds away is still fine."
+    solution:
+      main.py: &solution |
+        import hashlib
+        import hmac
+        import sys
+
+        SECRET = b"whsec_lab_secret"
+        TOLERANCE = 300
+
+
+        def provider_sign(t, body):
+            mac = hmac.new(SECRET, f"{t}.{body}".encode(), hashlib.sha256).hexdigest()
+            return f"t={t},v1={mac}"
+
+
+        processed = set()
+
+
+        def receive(now, event_id, header, body):
+            parts = header.split(",")
+            if len(parts) != 2 or not parts[0].startswith("t=") or not parts[1].startswith("v1="):
+                return "reject: malformed"
+            t_text, sig = parts[0][2:], parts[1][3:]
+            if not t_text.isdigit():
+                return "reject: malformed"
+            expected = hmac.new(SECRET, f"{t_text}.{body}".encode(), hashlib.sha256).hexdigest()
+            if not hmac.compare_digest(expected, sig):
+                return "reject: signature"
+            if abs(now - int(t_text)) > TOLERANCE:
+                return "reject: stale"
+            if event_id in processed:
+                return f"duplicate {event_id}"
+            processed.add(event_id)
+            return f"accept {event_id}"
+
+
+        tokens = {}
+        counter = [0]
+
+
+        def issue(user, family):
+            counter[0] += 1
+            token = f"rt{counter[0]}"
+            tokens[token] = {"user": user, "family": family, "state": "active"}
+            return token
+
+
+        def login(user):
+            return f"issued {issue(user, f'fam-{user}-{counter[0] + 1}')}"
+
+
+        def refresh(token):
+            info = tokens.get(token)
+            if info is None or info["state"] == "revoked":
+                return "rejected"
+            if info["state"] == "used":
+                for t in tokens.values():
+                    if t["family"] == info["family"]:
+                        t["state"] = "revoked"
+                return "reuse detected: family revoked"
+            info["state"] = "used"
+            return f"issued {issue(info['user'], info['family'])}"
+
+
+        for line in sys.stdin:
+            p = line.split()
+            if not p:
+                continue
+            if p[0] == "webhook":
+                print(receive(int(p[1]), p[2], provider_sign(int(p[3]), p[4]), p[4]))
+            elif p[0] == "forged":
+                print(receive(int(p[1]), p[2], f"t={p[3]},v1={p[5]}", p[4]))
+            elif p[0] == "tampered":
+                print(receive(int(p[1]), p[2], provider_sign(int(p[3]), p[4]), p[5]))
+            elif p[0] == "raw":
+                print(receive(int(p[1]), p[2], p[3], p[4]))
+            elif p[0] == "login":
+                print(login(p[1]))
+            elif p[0] == "refresh":
+                print(refresh(p[1]))
+
+  - id: dedupe
+    title: Process each event once
+    instructions: |
+      Providers deliver webhooks **at least once**: they retry until you
+      answer 200, so the same genuine event can arrive twice. Processing
+      `payment.captured` twice could ship two orders.
+
+      After verification, remember each processed `event_id`. A verified
+      event you've already seen returns `duplicate <id>`. Answer it with 200
+      so the provider stops retrying, but don't act on it again. Check
+      duplicates **after** the signature, so forged requests can't mark ids
+      as seen.
+    checks:
+      - type: program.io
+        title: Retries are acknowledged but not re-processed
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "webhook 1000 evt_9 995 {\"paid\":true}\nwebhook 1010 evt_9 995 {\"paid\":true}\nwebhook 1020 evt_10 1019 {\"paid\":true}\n", stdout: "accept evt_9\nduplicate evt_9\naccept evt_10\n" }
+          - { name: forged-first, stdin: "forged 1000 evt_1 999 {} 00\nwebhook 1000 evt_1 999 {}\nwebhook 1001 evt_1 999 {}\n", stdout: "reject: signature\naccept evt_1\nduplicate evt_1\n", hidden: true }
+    hints:
+      - "Add `event_id` to `processed` only on the accept path."
+    solution:
+      main.py: *solution
+
+  - id: rotation
+    title: Refresh-token rotation with reuse detection
+    instructions: |
+      Short-lived access tokens (≈15 min) are renewed with a **refresh
+      token**. If a refresh token is stolen, the thief can stay logged in
+      for weeks. **Rotation** limits that: every refresh *uses up* the old
+      token and issues a new one in the same **family**.
+
+      Now picture the thief and the real user both holding `rt1`. Whoever
+      refreshes second presents an **already-used** token. That's proof of
+      theft, so **revoke the whole family**: both of them must log in again.
+
+      Fill in `refresh` (see the docstring).
+    checks:
+      - type: program.io
+        title: Rotation works, and reuse revokes the family
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "login asha\nrefresh rt1\nrefresh rt2\nrefresh rt1\nrefresh rt3\n", stdout: "issued rt1\nissued rt2\nissued rt3\nreuse detected: family revoked\nrejected\n" }
+          - { name: families-are-separate, stdin: "login asha\nlogin ben\nrefresh rt1\nrefresh rt1\nrefresh rt2\nrefresh rt3\n", stdout: "issued rt1\nissued rt2\nissued rt3\nreuse detected: family revoked\nissued rt4\nrejected\n", hidden: true }
+          - { name: unknown, stdin: "refresh rt99\nlogin c\nrefresh rt1\nrefresh rt2\nrefresh rt3\n", stdout: "rejected\nissued rt1\nissued rt2\nissued rt3\nissued rt4\n", hidden: true }
+    hints:
+      - "Three cases on `info[\"state\"]`: `active` (rotate), `used` (revoke the family), `revoked` or missing (reject)."
+      - "To revoke a family: loop over `tokens.values()` and set `state = \"revoked\"` where `family` matches."
+    solution:
+      main.py: *solution

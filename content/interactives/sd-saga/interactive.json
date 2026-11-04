@@ -1,0 +1,5 @@
+{
+  "title": "Saga with compensations",
+  "description": "A food order runs as an orchestrated saga across four services: order, payment, restaurant, rider. Choose which step fails and watch the orchestrator run compensations in reverse order. Props: { fail: -1 | 1 | 2 | 3 }.",
+  "default_props": { "fail": 2 }
+}

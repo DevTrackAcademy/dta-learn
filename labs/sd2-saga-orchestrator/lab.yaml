@@ -1,0 +1,270 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: sd2-saga-orchestrator
+  title: An orchestrated saga for food orders
+  description: |
+    Place a food order across four services without a distributed
+    transaction. When a step fails, undo the finished steps in reverse
+    order, retry transient failures, and make the whole saga safe to run
+    twice. A ledger shows whether any customer was charged without a refund.
+  tags: [system-design, sagas, distributed-transactions, python]
+  difficulty: advanced
+  estimatedMinutes: 30
+runtime:
+  type: compile
+  language: python3
+  limits: { cpuSeconds: 2, wallSeconds: 5, memoryMiB: 128 }
+files:
+  - path: main.py
+    main: true
+    content: |
+      import sys
+
+      # Each step and the compensation that undoes it (the last step needs none).
+      STEPS = [
+          ("create_order", "cancel_order"),
+          ("charge_payment", "refund_payment"),
+          ("accept_restaurant", "release_restaurant"),
+          ("assign_rider", None),
+      ]
+      MAX_ATTEMPTS = 1   # set by the `attempts` command
+
+
+      class StepFailed(Exception):
+          pass
+
+
+      # ── The services (done for you) ──
+      failures = {}                          # (saga, step) -> how many more calls fail
+      ledger = {"charges": 0, "refunds": 0}  # money moved
+
+
+      def call(saga, step):
+          """Run one step or compensation. Raises StepFailed if the service fails this time."""
+          if failures.get((saga, step), 0) > 0:
+              failures[(saga, step)] -= 1
+              raise StepFailed(step)
+          if step == "charge_payment":
+              ledger["charges"] += 1
+          elif step == "refund_payment":
+              ledger["refunds"] += 1
+
+
+      # ── Your orchestrator ──
+      status = {}   # saga -> "COMPLETED" or "COMPENSATED" once it has finished
+
+
+      def run_saga(saga):
+          """Run the saga's steps in order and return its log lines.
+
+          Step 1: if a step raises StepFailed, log f"fail {step}", then run the compensations of
+                  the steps that already SUCCEEDED in REVERSE order (log f"undo {compensation}"),
+                  and end with f"status {saga} COMPENSATED".
+          Step 2: try each step up to MAX_ATTEMPTS times; log f"retry {step}" before each new try.
+          Step 3: a saga that already finished is not run again: return [f"skip {saga} {status}"].
+          """
+          log = []
+          for step, undo in STEPS:
+              call(saga, step)
+              log.append(f"do {step}")
+          log.append(f"status {saga} COMPLETED")
+          return log
+
+
+      # ── Input/output is done for you ──
+      # attempts <n> | fail <saga> <step> <n|always> | run <saga> | report
+      for line in sys.stdin:
+          p = line.split()
+          if not p:
+              continue
+          if p[0] == "attempts":
+              MAX_ATTEMPTS = int(p[1])
+          elif p[0] == "fail":
+              failures[(p[1], p[2])] = 10**9 if p[3] == "always" else int(p[3])
+          elif p[0] == "run":
+              print("\n".join(run_saga(p[1])))
+          elif p[0] == "report":
+              print(f"charges={ledger['charges']} refunds={ledger['refunds']}")
+ui:
+  layout: editor-output
+steps:
+  - id: explore
+    title: Watch a saga crash halfway
+    instructions: |
+      Run this input. The restaurant service rejects order `o2`:
+
+      ```text
+      run o1
+      fail o2 accept_restaurant always
+      run o2
+      report
+      ```
+
+      The exception stops the program **after o2 was charged**. The order
+      exists, the customer paid, and nothing will ever cook it. With no
+      global transaction across four services, someone has to clean up.
+  - id: compensate
+    title: Compensate in reverse order
+    instructions: |
+      A **saga** is a sequence of local transactions. Each has a
+      **compensation** that semantically undoes it (a refund, not a
+      database rollback).
+
+      In `run_saga`, catch `StepFailed`: log `fail <step>`, then undo the
+      steps that already succeeded **in reverse order**, logging
+      `undo <compensation>`, and finish with `status <saga> COMPENSATED`.
+      Save the final status in `status[saga]`.
+
+      ```text
+      do create_order
+      do charge_payment
+      fail accept_restaurant
+      undo refund_payment
+      undo cancel_order
+      status o2 COMPENSATED
+      ```
+    checks:
+      - type: program.io
+        title: Failed sagas are undone, newest step first
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "run o1\nfail o2 accept_restaurant always\nrun o2\nreport\n", stdout: "do create_order\ndo charge_payment\ndo accept_restaurant\ndo assign_rider\nstatus o1 COMPLETED\ndo create_order\ndo charge_payment\nfail accept_restaurant\nundo refund_payment\nundo cancel_order\nstatus o2 COMPENSATED\ncharges=2 refunds=1\n" }
+          - { name: first-step-fails, stdin: "fail a create_order always\nrun a\nreport\n", stdout: "fail create_order\nstatus a COMPENSATED\ncharges=0 refunds=0\n", hidden: true }
+          - { name: last-step-fails, stdin: "fail b assign_rider always\nrun b\nreport\n", stdout: "do create_order\ndo charge_payment\ndo accept_restaurant\nfail assign_rider\nundo release_restaurant\nundo refund_payment\nundo cancel_order\nstatus b COMPENSATED\ncharges=1 refunds=1\n", hidden: true }
+          - { name: payment-fails, stdin: "fail c charge_payment always\nrun c\nrun d\nreport\n", stdout: "do create_order\nfail charge_payment\nundo cancel_order\nstatus c COMPENSATED\ndo create_order\ndo charge_payment\ndo accept_restaurant\ndo assign_rider\nstatus d COMPLETED\ncharges=1 refunds=0\n", hidden: true }
+    hints:
+      - "Keep a list `done = []` of the steps that succeeded. On failure, loop over `reversed(done)`."
+      - "Skip compensations that are `None`. Only steps in `done` are undone, never the step that failed."
+    solution:
+      main.py: &solution |
+        import sys
+
+        STEPS = [
+            ("create_order", "cancel_order"),
+            ("charge_payment", "refund_payment"),
+            ("accept_restaurant", "release_restaurant"),
+            ("assign_rider", None),
+        ]
+        MAX_ATTEMPTS = 1
+
+
+        class StepFailed(Exception):
+            pass
+
+
+        failures = {}
+        ledger = {"charges": 0, "refunds": 0}
+
+
+        def call(saga, step):
+            if failures.get((saga, step), 0) > 0:
+                failures[(saga, step)] -= 1
+                raise StepFailed(step)
+            if step == "charge_payment":
+                ledger["charges"] += 1
+            elif step == "refund_payment":
+                ledger["refunds"] += 1
+
+
+        status = {}
+
+
+        def attempt(saga, step, log):
+            for i in range(MAX_ATTEMPTS):
+                if i > 0:
+                    log.append(f"retry {step}")
+                try:
+                    call(saga, step)
+                    return True
+                except StepFailed:
+                    pass
+            return False
+
+
+        def run_saga(saga):
+            if saga in status:
+                return [f"skip {saga} {status[saga]}"]
+            log = []
+            done = []
+            for step, undo in STEPS:
+                if attempt(saga, step, log):
+                    log.append(f"do {step}")
+                    done.append(undo)
+                    continue
+                log.append(f"fail {step}")
+                for comp in reversed(done):
+                    if comp:
+                        call(saga, comp)
+                        log.append(f"undo {comp}")
+                status[saga] = "COMPENSATED"
+                log.append(f"status {saga} COMPENSATED")
+                return log
+            status[saga] = "COMPLETED"
+            log.append(f"status {saga} COMPLETED")
+            return log
+
+
+        for line in sys.stdin:
+            p = line.split()
+            if not p:
+                continue
+            if p[0] == "attempts":
+                MAX_ATTEMPTS = int(p[1])
+            elif p[0] == "fail":
+                failures[(p[1], p[2])] = 10**9 if p[3] == "always" else int(p[3])
+            elif p[0] == "run":
+                print("\n".join(run_saga(p[1])))
+            elif p[0] == "report":
+                print(f"charges={ledger['charges']} refunds={ledger['refunds']}")
+
+  - id: retry
+    title: Retry transient failures first
+    instructions: |
+      Most failures are **transient**: a timeout, a deploy, a full queue.
+      Compensating on the first error cancels orders that would have worked
+      a second later. The input `attempts 3` sets `MAX_ATTEMPTS`.
+
+      Try each step up to `MAX_ATTEMPTS` times. Before every new try, log
+      `retry <step>`. Only when every try fails, log `fail <step>` and
+      compensate.
+
+      (This is safe only because each step is **idempotent**, for example
+      a payment call that carries an idempotency key.)
+    checks:
+      - type: program.io
+        title: A blip is retried; a hard failure is compensated
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "attempts 3\nfail o1 charge_payment 2\nrun o1\nreport\n", stdout: "do create_order\nretry charge_payment\nretry charge_payment\ndo charge_payment\ndo accept_restaurant\ndo assign_rider\nstatus o1 COMPLETED\ncharges=1 refunds=0\n" }
+          - { name: gives-up, stdin: "attempts 3\nfail o2 assign_rider 3\nrun o2\nreport\n", stdout: "do create_order\ndo charge_payment\ndo accept_restaurant\nretry assign_rider\nretry assign_rider\nfail assign_rider\nundo release_restaurant\nundo refund_payment\nundo cancel_order\nstatus o2 COMPENSATED\ncharges=1 refunds=1\n", hidden: true }
+          - { name: two-blips, stdin: "attempts 2\nfail x create_order 1\nfail x accept_restaurant 1\nrun x\n", stdout: "retry create_order\ndo create_order\ndo charge_payment\nretry accept_restaurant\ndo accept_restaurant\ndo assign_rider\nstatus x COMPLETED\n", hidden: true }
+    hints:
+      - "Write a helper that loops `for i in range(MAX_ATTEMPTS)`, logs `retry` when `i > 0`, and returns True as soon as `call` doesn't raise."
+      - "`MAX_ATTEMPTS` is a global the input changes, so read it inside the function, not as a default argument."
+    solution:
+      main.py: *solution
+
+  - id: idempotent
+    title: Make the saga safe to run twice
+    instructions: |
+      The orchestrator crashed and restarted, and the queue delivers `run o1`
+      **again**. Without protection the customer is charged twice
+      (`report` shows it).
+
+      At the start of `run_saga`, if the saga already finished, return
+      `[f"skip {saga} {status[saga]}"]` without calling any service.
+      (Real orchestrators such as Temporal persist this state in a
+      database, so a restart resumes instead of repeating.)
+    checks:
+      - type: program.io
+        title: Duplicate runs never move money
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "run o1\nrun o1\nreport\n", stdout: "do create_order\ndo charge_payment\ndo accept_restaurant\ndo assign_rider\nstatus o1 COMPLETED\nskip o1 COMPLETED\ncharges=1 refunds=0\n" }
+          - { name: compensated-twice, stdin: "fail o2 assign_rider always\nrun o2\nrun o2\nreport\n", stdout: "do create_order\ndo charge_payment\ndo accept_restaurant\nfail assign_rider\nundo release_restaurant\nundo refund_payment\nundo cancel_order\nstatus o2 COMPENSATED\nskip o2 COMPENSATED\ncharges=1 refunds=1\n", hidden: true }
+          - { name: mixed, stdin: "attempts 2\nfail a charge_payment 1\nrun a\nrun b\nrun a\nrun b\nreport\n", stdout: "do create_order\nretry charge_payment\ndo charge_payment\ndo accept_restaurant\ndo assign_rider\nstatus a COMPLETED\ndo create_order\ndo charge_payment\ndo accept_restaurant\ndo assign_rider\nstatus b COMPLETED\nskip a COMPLETED\nskip b COMPLETED\ncharges=2 refunds=0\n", hidden: true }
+    hints:
+      - "`if saga in status: return [f\"skip {saga} {status[saga]}\"]`"
+    solution:
+      main.py: *solution

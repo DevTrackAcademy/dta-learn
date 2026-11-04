@@ -1,0 +1,5 @@
+{
+  "title": "Load balancer simulator",
+  "description": "Requests stream into four servers. Compare round robin with least connections when some requests are slow, crash a server, and see how health checks eject it. Props: { algo: \"rr\" | \"least\", health, goal }. With goal: true it becomes a challenge (s2 crashes at 3 s). Session outcomes: correct, no-health-checks, round-robin-piles-up. Uses the session kit.",
+  "default_props": { "algo": "rr", "health": false }
+}

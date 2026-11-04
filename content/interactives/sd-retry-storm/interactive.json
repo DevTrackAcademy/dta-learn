@@ -1,0 +1,5 @@
+{
+  "title": "Retry storm",
+  "description": "A database goes down for 10 seconds while four layers retry failed calls. Change how many layers retry and how often, and turn on backoff with jitter, a retry budget or a circuit breaker; the chart shows whether the database recovers or is buried by retries (a metastable failure). Props: { layers, retries, jitter, budget, breaker, goal }. Session outcomes: correct, storm, no-retries. Uses the session kit.",
+  "default_props": { "layers": 3, "retries": 2, "jitter": false, "budget": false, "breaker": false }
+}

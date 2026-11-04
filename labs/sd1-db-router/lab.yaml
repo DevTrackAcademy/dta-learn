@@ -1,0 +1,199 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: sd1-db-router
+  title: Route reads and writes across replicas
+  description: |
+    Write the router that sits between an app and a replicated database:
+    writes to the primary, reads spread over read replicas, read-your-writes
+    for users who just saved something, and lagging replicas taken out of
+    rotation.
+  tags: [system-design, databases, replication, python]
+  difficulty: intermediate
+  estimatedMinutes: 25
+runtime:
+  type: compile
+  language: python3
+  limits: { cpuSeconds: 2, wallSeconds: 5, memoryMiB: 128 }
+files:
+  - path: main.py
+    main: true
+    content: |
+      import sys
+
+      RYW_WINDOW = 5   # seconds after a user's own write during which their reads must see it
+      MAX_LAG = 5      # replicas more than this many seconds behind the primary are skipped
+
+
+      class Router:
+          def __init__(self, replicas):
+              self.replicas = replicas               # e.g. ["r1", "r2"]
+              self.lag = {r: 0 for r in replicas}    # seconds each replica is behind
+              self.last_write = {}                   # user -> time of their latest write
+              self.next = 0                          # index of the replica whose turn is next
+
+          def route_write(self, user, now):
+              """Writes always go to the primary.
+              Step 2: also remember when this user last wrote."""
+              return "primary"
+
+          def route_read(self, user, now):
+              """Step 1: replicas take turns serving reads (r1, r2, r1, ...).
+              Step 2: if this user wrote less than RYW_WINDOW seconds ago, read from "primary".
+              Step 3: skip replicas whose lag is more than MAX_LAG; if none is usable, use "primary"."""
+              # TODO
+              return self.replicas[0]
+
+
+      # ── Input/output is done for you ──
+      # replicas r1 r2 | lag r1 <seconds> | write <user> <now> | read <user> <now>
+      router = None
+      for line in sys.stdin:
+          p = line.split()
+          if not p:
+              continue
+          if p[0] == "replicas":
+              router = Router(p[1:])
+          elif p[0] == "lag":
+              router.lag[p[1]] = int(p[2])
+          elif p[0] == "write":
+              print(router.route_write(p[1], int(p[2])))
+          elif p[0] == "read":
+              print(router.route_read(p[1], int(p[2])))
+ui:
+  layout: editor-output
+steps:
+  - id: explore
+    title: One replica does all the reading
+    instructions: |
+      Run this input:
+
+      ```text
+      replicas r1 r2 r3
+      read asha 1
+      read ben 2
+      read chen 3
+      write asha 4
+      ```
+
+      Every read goes to `r1` while `r2` and `r3` sit idle. Replicas exist to
+      share read traffic, so that's wasted capacity.
+  - id: spread
+    title: Spread reads over the replicas
+    instructions: |
+      Fill in `route_read()` so replicas **take turns**: the first read goes
+      to `r1`, the next to `r2`, and so on, wrapping around. Use `self.next` to
+      remember whose turn it is.
+
+      Writes already go to `primary`.
+    checks:
+      - type: program.io
+        title: Reads rotate through the replicas
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "replicas r1 r2 r3\nread a 1\nread b 2\nread c 3\nread d 4\nwrite a 5\n", stdout: "r1\nr2\nr3\nr1\nprimary\n" }
+          - { name: two-replicas, stdin: "replicas east west\nread x 1\nread x 2\nread x 3\n", stdout: "east\nwest\neast\n", hidden: true }
+    hints:
+      - "Pick `self.replicas[self.next]`, then move `self.next` on by one, wrapping with `% len(self.replicas)`."
+    solution:
+      main.py: &solution |
+        import sys
+
+        RYW_WINDOW = 5
+        MAX_LAG = 5
+
+
+        class Router:
+            def __init__(self, replicas):
+                self.replicas = replicas
+                self.lag = {r: 0 for r in replicas}
+                self.last_write = {}
+                self.next = 0
+
+            def route_write(self, user, now):
+                self.last_write[user] = now
+                return "primary"
+
+            def route_read(self, user, now):
+                last = self.last_write.get(user)
+                if last is not None and now - last < RYW_WINDOW:
+                    return "primary"
+                n = len(self.replicas)
+                for k in range(n):
+                    i = (self.next + k) % n
+                    replica = self.replicas[i]
+                    if self.lag[replica] <= MAX_LAG:
+                        self.next = (i + 1) % n
+                        return replica
+                return "primary"
+
+
+        router = None
+        for line in sys.stdin:
+            p = line.split()
+            if not p:
+                continue
+            if p[0] == "replicas":
+                router = Router(p[1:])
+            elif p[0] == "lag":
+                router.lag[p[1]] = int(p[2])
+            elif p[0] == "write":
+                print(router.route_write(p[1], int(p[2])))
+            elif p[0] == "read":
+                print(router.route_read(p[1], int(p[2])))
+
+  - id: read-your-writes
+    title: Read your own writes
+    instructions: |
+      Replication is **asynchronous**: a replica can be a few seconds behind.
+      A user who saves their profile and reloads the page may read from a
+      replica that doesn't have the change yet, and think the save failed.
+
+      Fix it with **read-your-writes**: in `route_write`, store
+      `self.last_write[user] = now`. In `route_read`, if that user wrote
+      **less than `RYW_WINDOW` seconds ago**, return `"primary"`. Other users
+      still read from replicas, and a read from the primary does **not** use
+      up a replica's turn.
+
+      | Input | Output |
+      | --- | --- |
+      | `replicas r1 r2`, `write asha 10`, `read asha 12`, `read ben 12`, `read asha 15` | `primary` `primary` `r1` `r2` |
+    checks:
+      - type: program.io
+        title: Recent writers read from the primary
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "replicas r1 r2\nwrite asha 10\nread asha 12\nread ben 12\nread asha 15\n", stdout: "primary\nprimary\nr1\nr2\n" }
+          - { name: window-edges, stdin: "replicas r1 r2\nwrite u 0\nread u 4\nread u 5\nwrite u 20\nread u 24\nread v 24\nread u 26\n", stdout: "primary\nprimary\nr1\nprimary\nprimary\nr2\nr1\n", hidden: true }
+          - { name: many-users, stdin: "replicas a b c\nwrite x 1\nwrite y 2\nread z 3\nread x 3\nread y 3\nread z 4\nread x 9\nread y 9\n", stdout: "primary\nprimary\na\nprimary\nprimary\nb\nc\na\n", hidden: true }
+    hints:
+      - "`last = self.last_write.get(user)`; it is `None` for users who never wrote."
+      - "Check the window **before** the round-robin code, and return early so `self.next` doesn't move."
+    solution:
+      main.py: *solution
+
+  - id: lag
+    title: Skip lagging replicas
+    instructions: |
+      A replica that falls far behind (a long query, a network problem) serves
+      old data to everyone. Skip any replica whose lag is **more than
+      `MAX_LAG`** seconds; it doesn't get a turn. If **no** replica is usable,
+      fall back to `"primary"`.
+
+      | Input | Output |
+      | --- | --- |
+      | `replicas r1 r2 r3`, `lag r2 30`, 3 × `read` | `r1` `r3` `r1` |
+    checks:
+      - type: program.io
+        title: Lagging replicas get no reads
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "replicas r1 r2 r3\nlag r2 30\nread a 1\nread b 2\nread c 3\n", stdout: "r1\nr3\nr1\n" }
+          - { name: all-lagging, stdin: "replicas r1 r2\nlag r1 9\nlag r2 6\nread a 1\nlag r2 5\nread a 2\nread a 3\n", stdout: "primary\nr2\nr2\n", hidden: true }
+          - { name: catches-up, stdin: "replicas r1 r2 r3\nread a 1\nlag r2 60\nread a 2\nread a 3\nlag r2 0\nread a 4\nread a 5\n", stdout: "r1\nr3\nr1\nr2\nr3\n", hidden: true }
+          - { name: with-ryw, stdin: "replicas r1 r2\nlag r1 7\nwrite a 1\nread a 2\nread b 2\nread b 3\n", stdout: "primary\nprimary\nr2\nr2\n", hidden: true }
+    hints:
+      - "Try each replica at most once, starting at `self.next`. Take the first one with `self.lag[r] <= MAX_LAG`."
+      - "Set `self.next` to the position **after** the replica you chose. If the loop ends with nothing, return `\"primary\"`."
+    solution:
+      main.py: *solution

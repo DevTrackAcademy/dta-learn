@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="dta-kit.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="dk-stage">
+      <div class="dk-row head">
+        <p class="dk-eyebrow">Riders near the restaurant</p>
+        <span class="dk-chip dk-mono" id="cell"></span>
+      </div>
+      <div class="dk-row" role="group" aria-label="Search strategy">
+        <button class="dk-btn mode" data-mode="all" aria-pressed="false">Scan every rider</button>
+        <button class="dk-btn mode" data-mode="one" aria-pressed="false">Only my cell</button>
+        <button class="dk-btn mode" data-mode="nine" aria-pressed="true">My cell + 8 neighbours</button>
+      </div>
+      <svg id="map" viewBox="0 0 400 280" role="img" aria-label="City grid with riders. Click to move the restaurant."></svg>
+      <p class="hint-line">Click anywhere on the map to move the restaurant.</p>
+      <div class="stats">
+        <div><span class="k">Riders in the city</span><span class="v" id="total"></span></div>
+        <div><span class="k">Distances computed</span><span class="v" id="checked"></span></div>
+        <div><span class="k">Found within 2 km</span><span class="v" id="found"></span></div>
+        <div><span class="k">Missed</span><span class="v" id="missed"></span></div>
+      </div>
+      <p class="note" id="note"></p>
+    </main>
+    <script src="dta-kit.js"></script>
+    <script src="script.js"></script>
+  </body>
+</html>

@@ -1,0 +1,104 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: sd1-latency-detective
+  title: Latency detective
+  description: |
+    Three request logs were generated just for you. Use the terminal to
+    compute a p95 latency, count requests that breached a latency target,
+    and find the worst minute of an incident. Answers are checked on the
+    server against your personal data, so this lab is **server-verified**.
+  tags: [system-design, observability, linux, text-processing]
+  difficulty: intermediate
+  estimatedMinutes: 25
+runtime:
+  type: terminal
+  image: webvm-debian
+  limits: { idleTimeoutMinutes: 40 }
+init:
+  - run: mkdir -p ~/logs
+ui:
+  cwd: /home/user/logs
+  cheatsheet:
+    - title: Peek
+      items:
+        - { cmd: head -5 latency.log, desc: "First lines: time method path status ms" }
+        - { cmd: wc -l *.log, desc: "Count lines" }
+    - title: Filter one endpoint
+      items:
+        - { cmd: "awk '$3 == \"/api/orders\"' latency.log", desc: "Lines where column 3 is the path" }
+        - { cmd: "awk '$3 == \"/api/orders\" {print $5}' latency.log", desc: "Just the durations (column 5)" }
+        - { cmd: "awk '$4 >= 500' errors.log", desc: "Server errors (status ≥ 500)" }
+    - title: Sort and count
+      items:
+        - { cmd: "sort -n | wc -l", desc: "Sort numbers, count them" }
+        - { cmd: "sort -n | sed -n '95p'", desc: "Print the 95th line" }
+        - { cmd: "cut -c12-16", desc: "HH:MM from an ISO timestamp" }
+        - { cmd: "sort | uniq -c | sort -rn | head -3", desc: "Most frequent values" }
+steps:
+  - id: explore
+    title: Read the logs
+    instructions: |
+      Your logs are in `~/logs`. Every line is one request:
+
+      ```text
+      2026-09-14T13:00:07Z GET /api/search 200 88
+      └─ time (UTC)        │   └─ path     │   └─ duration in ms
+                           method          status
+      ```
+
+      Look at the first lines of each file and count the requests. This is
+      what your **logs** look like before a metrics system turns them into
+      graphs.
+    cmds:
+      - cd ~/logs
+      - ls -la
+      - head -5 latency.log
+      - wc -l *.log
+
+  - id: p95
+    title: Compute a p95 latency
+    instructions: |
+      Averages hide pain: a page that's fast for 94 users and takes 2 seconds
+      for 6 has a fine-looking average. Teams track **percentiles** instead.
+      p95 is the latency that 95% of requests beat.
+
+      Read the question below. Extract that endpoint's durations with `awk`,
+      sort them with `sort -n`, count them, and pick the value at position
+      ⌈0.95 × n⌉.
+    checks:
+      - type: challenge.answer
+        generator: p95-latency
+        fail: "Not quite. Use only the endpoint in the question, sort numerically (`sort -n`), and round 0.95 × n **up** to get the position."
+    hints:
+      - "`awk '$3 == \"/api/search\" {print $5}' latency.log | sort -n > d.txt` (use the path from the question), then `wc -l d.txt`."
+      - "If n is 120, 0.95 × 120 = 114, so print line 114: `sed -n '114p' d.txt`. If it isn't a whole number, round up."
+
+  - id: slow
+    title: Count breaches of a latency target
+    instructions: |
+      The checkout team promises that successful checkouts finish quickly.
+      Count how many **2xx** requests to `/api/checkout` took **more than**
+      the threshold in the question. A request that took exactly the
+      threshold doesn't count.
+    checks:
+      - type: challenge.answer
+        generator: slow-requests
+        fail: "Not quite. Filter all three conditions: the path, a status from 200 to 299, and a duration strictly greater than the threshold."
+    hints:
+      - "Combine conditions in awk with `&&`: `$3 == \"/api/checkout\" && $4 < 300 && $5 > 800`."
+      - "`awk '<conditions>' checkout.log | wc -l` counts the matching lines."
+
+  - id: burst
+    title: Find the worst minute
+    instructions: |
+      Last night the error rate spiked. Find the **minute** with the most 5xx
+      responses. That's where an incident review starts: what was deployed or
+      changed just before it?
+    checks:
+      - type: challenge.answer
+        generator: error-burst
+        fail: "Not quite. Keep only status ≥ 500, cut the HH:MM out of the timestamp, then count per minute."
+    hints:
+      - "`awk '$4 >= 500 {print $1}' errors.log` prints the times of server errors."
+      - "Characters 12–16 of the timestamp are HH:MM: pipe into `cut -c12-16 | sort | uniq -c | sort -rn | head -3`."

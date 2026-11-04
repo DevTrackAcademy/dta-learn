@@ -1,0 +1,250 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: sd1-url-shortener
+  title: "Capstone: build a URL shortener's core"
+  description: |
+    The classic first system design question, built for real: base62 short
+    codes from a counter, idempotent shortening, redirects with click
+    counts, and custom aliases that never collide with generated codes.
+    Hidden tests check every edge case, so a pass is server-verified.
+  tags: [system-design, capstone, url-shortener, python]
+  difficulty: intermediate
+  estimatedMinutes: 35
+runtime:
+  type: compile
+  language: python3
+  limits: { cpuSeconds: 2, wallSeconds: 5, memoryMiB: 128 }
+files:
+  - path: main.py
+    main: true
+    content: |
+      import sys
+
+      ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"   # 62 characters
+      START_ID = 100_000   # start the counter here so the first codes are 3+ characters long
+
+
+      def encode(n):
+          """Step 1. Write n in base 62 using ALPHABET. encode(0) == "0", encode(61) == "Z", encode(62) == "10"."""
+          # TODO
+          return str(n)
+
+
+      def decode(code):
+          """Step 1. The reverse of encode: decode("10") == 62."""
+          # TODO
+          return int(code)
+
+
+      class Shortener:
+          def __init__(self):
+              self.next_id = START_ID
+              self.urls = {}       # code -> long URL
+              self.codes = {}      # long URL -> code it was given (for repeat requests)
+              self.clicks = {}     # code -> number of redirects
+
+          def shorten(self, url):
+              """Step 2. Return "201 <code>" for a new URL, using encode(next_id) and then
+              moving next_id on by one. The same URL again returns "200 <same code>".
+              Step 3: skip any id whose code is already taken (by a custom alias)."""
+              # TODO
+              return "501"
+
+          def resolve(self, code):
+              """Step 2. "302 <url>" (and count the click), or "404" for an unknown code."""
+              # TODO
+              return "501"
+
+          def stats(self, code):
+              """Step 2. "clicks=<n>", or "404" for an unknown code."""
+              # TODO
+              return "501"
+
+          def alias(self, code, url):
+              """Step 3. A custom short code chosen by the user. "201 <code>", or "409" if it's taken."""
+              # TODO
+              return "501"
+
+
+      # ── Input/output is done for you ──
+      # encode <n> | decode <code> | shorten <url> | GET <code> | stats <code> | alias <code> <url>
+      s = Shortener()
+      for line in sys.stdin:
+          p = line.split()
+          if not p:
+              continue
+          if p[0] == "encode":
+              print(encode(int(p[1])))
+          elif p[0] == "decode":
+              print(decode(p[1]))
+          elif p[0] == "shorten":
+              print(s.shorten(p[1]))
+          elif p[0] == "GET":
+              print(s.resolve(p[1]))
+          elif p[0] == "stats":
+              print(s.stats(p[1]))
+          elif p[0] == "alias":
+              print(s.alias(p[1], p[2]))
+ui:
+  layout: editor-output
+steps:
+  - id: base62
+    title: Base62 codes
+    instructions: |
+      Short codes come from a **counter**: every new URL gets the next id, and
+      the id is written in **base 62** (`0-9`, `a-z`, `A-Z`). Seven base62
+      characters cover 62⁷ ≈ 3.5 trillion URLs, and there are no collisions to
+      check because every id is unique.
+
+      Fill in `encode(n)` and `decode(code)`.
+
+      | Input | Output |
+      | --- | --- |
+      | `encode 0` | `0` |
+      | `encode 61` | `Z` |
+      | `encode 62` | `10` |
+      | `decode 10` | `62` |
+    checks:
+      - type: program.io
+        title: encode and decode
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "encode 0\nencode 61\nencode 62\ndecode 10\n", stdout: "0\nZ\n10\n62\n" }
+          - { name: start-id, stdin: "encode 100000\nencode 3843\nencode 3844\n", stdout: "q0U\nZZ\n100\n", hidden: true }
+          - { name: round-trip, stdin: "decode Zz9\ndecode 2Bi\nencode 56800235583\ndecode ZZZZZZ\n", stdout: "236663\n10000\nZZZZZZ\n56800235583\n", hidden: true }
+    hints:
+      - "Repeatedly take `n % 62` (the last digit) and `n //= 62`, then reverse the digits. Handle `n == 0` on its own."
+      - "`decode`: start at 0 and for each character do `n = n * 62 + ALPHABET.index(ch)`."
+    solution:
+      main.py: &solution |
+        import sys
+
+        ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        START_ID = 100_000
+
+
+        def encode(n):
+            if n == 0:
+                return ALPHABET[0]
+            digits = []
+            while n:
+                n, r = divmod(n, 62)
+                digits.append(ALPHABET[r])
+            return "".join(reversed(digits))
+
+
+        def decode(code):
+            n = 0
+            for ch in code:
+                n = n * 62 + ALPHABET.index(ch)
+            return n
+
+
+        class Shortener:
+            def __init__(self):
+                self.next_id = START_ID
+                self.urls = {}
+                self.codes = {}
+                self.clicks = {}
+
+            def shorten(self, url):
+                if url in self.codes:
+                    return f"200 {self.codes[url]}"
+                code = encode(self.next_id)
+                while code in self.urls:
+                    self.next_id += 1
+                    code = encode(self.next_id)
+                self.next_id += 1
+                self.urls[code] = url
+                self.codes[url] = code
+                self.clicks[code] = 0
+                return f"201 {code}"
+
+            def resolve(self, code):
+                if code not in self.urls:
+                    return "404"
+                self.clicks[code] += 1
+                return f"302 {self.urls[code]}"
+
+            def stats(self, code):
+                if code not in self.urls:
+                    return "404"
+                return f"clicks={self.clicks[code]}"
+
+            def alias(self, code, url):
+                if code in self.urls:
+                    return "409"
+                self.urls[code] = url
+                self.clicks[code] = 0
+                return f"201 {code}"
+
+
+        s = Shortener()
+        for line in sys.stdin:
+            p = line.split()
+            if not p:
+                continue
+            if p[0] == "encode":
+                print(encode(int(p[1])))
+            elif p[0] == "decode":
+                print(decode(p[1]))
+            elif p[0] == "shorten":
+                print(s.shorten(p[1]))
+            elif p[0] == "GET":
+                print(s.resolve(p[1]))
+            elif p[0] == "stats":
+                print(s.stats(p[1]))
+            elif p[0] == "alias":
+                print(s.alias(p[1], p[2]))
+
+  - id: shorten-and-redirect
+    title: Shorten, redirect and count clicks
+    instructions: |
+      Fill in `shorten`, `resolve` and `stats`.
+
+      - `shorten(url)`: a new URL gets `encode(self.next_id)`, then the
+        counter moves on. Return `"201 <code>"`. Shortening the **same URL
+        again** returns the existing code as `"200 <code>"`, so a client that
+        retries doesn't create duplicate codes.
+      - `resolve(code)`: `"302 <url>"` and count one click, or `"404"`.
+        (Use **302** rather than 301 when you want click analytics: browsers
+        cache a 301 and stop asking you.)
+      - `stats(code)`: `"clicks=<n>"`, or `"404"`.
+    checks:
+      - type: program.io
+        title: The full shorten → redirect → stats flow
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "shorten https://example.com/a\nshorten https://example.com/b\nshorten https://example.com/a\nGET q0U\nGET q0U\nGET q0V\nGET nope\nstats q0U\nstats nope\n", stdout: "201 q0U\n201 q0V\n200 q0U\n302 https://example.com/a\n302 https://example.com/a\n302 https://example.com/b\n404\nclicks=2\n404\n" }
+          - { name: no-clicks, stdin: "shorten https://x.io\nstats q0U\nGET q0U\nstats q0U\n", stdout: "201 q0U\nclicks=0\n302 https://x.io\nclicks=1\n", hidden: true }
+          - { name: many, stdin: "shorten u1\nshorten u2\nshorten u3\nshorten u2\nshorten u4\nGET q0X\nstats q0X\nstats q0W\n", stdout: "201 q0U\n201 q0V\n201 q0W\n200 q0V\n201 q0X\n302 u4\nclicks=1\nclicks=0\n", hidden: true }
+    hints:
+      - "Check `if url in self.codes` first and return `f\"200 {self.codes[url]}\"`."
+      - "For a new URL, store it in **all three** dictionaries: `urls`, `codes` and `clicks` (starting at 0)."
+    solution:
+      main.py: *solution
+
+  - id: aliases
+    title: Custom aliases without collisions
+    instructions: |
+      Users can pick their own code: `alias biryani https://…` returns
+      `"201 biryani"`, or `"409"` (Conflict) if that code is already taken.
+
+      There's a trap. A user might pick an alias like `q0W`, which is exactly the
+      code the counter will generate next. Update `shorten` so it **skips
+      any id whose code is already taken** before using it.
+    checks:
+      - type: program.io
+        title: Aliases and generated codes never collide
+        compare: { trim: lines, ordered: true }
+        cases:
+          - { name: sample, stdin: "alias biryani https://food.example/biryani\nalias biryani https://other.example\nshorten https://a.example\nGET biryani\n", stdout: "201 biryani\n409\n201 q0U\n302 https://food.example/biryani\n" }
+          - { name: alias-steals-next-code, stdin: "shorten u1\nalias q0V mine\nshorten u2\nGET q0V\nGET q0W\n", stdout: "201 q0U\n201 q0V\n201 q0W\n302 mine\n302 u2\n", hidden: true }
+          - { name: alias-vs-generated, stdin: "shorten u1\nalias q0U u9\nalias q0U u9\nGET q0U\n", stdout: "201 q0U\n409\n409\n302 u1\n", hidden: true }
+          - { name: two-reserved, stdin: "alias q0U a\nalias q0V b\nshorten c\nstats q0W\nGET q0U\n", stdout: "201 q0U\n201 q0V\n201 q0W\nclicks=0\n302 a\n", hidden: true }
+    hints:
+      - "`alias`: `if code in self.urls: return \"409\"`."
+      - "In `shorten`, loop: `while encode(self.next_id) in self.urls: self.next_id += 1`."
+    solution:
+      main.py: *solution

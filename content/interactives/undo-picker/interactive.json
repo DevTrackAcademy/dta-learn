@@ -1,0 +1,5 @@
+{
+  "title": "Pick the right undo",
+  "description": "Four situations; the learner picks restore, amend, reset --soft, reset --hard or revert and watches what the command really does to the commits, the pushed history and the working directory. Session outcomes: correct, rewrote-shared-history, lost-work, wrong-tool. Uses the session kit.",
+  "default_props": {}
+}
