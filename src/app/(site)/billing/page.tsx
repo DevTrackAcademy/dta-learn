@@ -60,7 +60,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
                 <p className="font-display text-xl font-bold">{plan?.name ?? "All-Access"}</p>
                 <Chip tone={SUB_STATUS[sub.status].tone}>{sub.cancel_at_period_end && sub.status === "active" ? "Cancels at period end" : SUB_STATUS[sub.status].label}</Chip>
               </div>
-              {plan && <p className="text-sm text-ink/70">{formatPrice(plan.amount_paise)} per month</p>}
+              {plan && <p className="text-sm text-ink/70">{formatPrice(plan.amount_paise)} per {plan.interval === "year" ? "year" : "month"}</p>}
               {live && sub.current_end && (
                 <p className="text-sm text-ink/70">
                   {sub.cancel_at_period_end ? "Access ends" : "Renews"} on <strong>{formatDate(sub.current_end)}</strong>
@@ -77,7 +77,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
           </div>
         ) : (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-ink/70">One monthly price for every course on the platform.</p>
+            <p className="text-sm text-ink/70">One price for every course on the platform, monthly or yearly, including new courses the day they launch.</p>
             <ButtonLink href="/pricing" size="sm">See the plan</ButtonLink>
           </div>
         )}

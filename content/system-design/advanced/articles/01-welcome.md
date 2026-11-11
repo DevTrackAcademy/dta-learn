@@ -32,7 +32,7 @@ The difference isn't more boxes. It's **numbers, failure modes and trade-offs** 
 
 ## How this course works
 
-Same rhythm as before: a **video** and **article** for the concept, an **animation** to explore it, a **lab** where you build the mechanism (a hash ring, a quorum store, a saga orchestrator, a circuit breaker, a burn-rate alerter…), an **interactive practice session**, and a **quiz**. The labs are harder: more edge cases, more hidden tests.
+Same rhythm as before: an **article** for the concept, an **animation** to explore it, a **lab** where you build the mechanism (a hash ring, a quorum store, a saga orchestrator, a circuit breaker, a burn-rate alerter…), an **interactive practice session**, and a **quiz**. The labs are harder: more edge cases, more hidden tests.
 
 :::info Prerequisites
 You should be comfortable with everything in **System Design Foundations**: load balancers, cache-aside, replicas and sharding basics, queues, idempotency keys, JWTs, token buckets and the interview framework. If any of these feel shaky, revisit that course first.

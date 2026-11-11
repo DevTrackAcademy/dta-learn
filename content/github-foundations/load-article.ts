@@ -7,7 +7,7 @@
 //   :::
 //
 //   ::video[Video title](https://youtu.be/xxxx)   -> video block (provider detected from URL)
-//   ::video[Video title]()                        -> no URL yet: renders a "video coming soon" callout
+//   ::video[Video title]()                        -> no URL yet: renders nothing (a placeholder for authors only)
 //
 //   ::interactive[git-branch-graph]                                 -> interactive block (animation slug)
 //   ::interactive[git-branch-graph]{"width":"wide","props":{"start":"branched"}}
@@ -89,11 +89,8 @@ export function loadArticle(dir: string, file: string): Block[] {
     if (video) {
       flush();
       const [, title, url] = video;
-      if (url.trim()) {
-        blocks.push({ type: "video", data: { provider: videoProvider(url), url: url.trim(), title } });
-      } else {
-        blocks.push({ type: "callout", data: { tone: "info", title: "🎬 Video coming soon", md: `**${title}**` } });
-      }
+      // No URL yet: render nothing. Courses are articles + labs + quizzes; never advertise a video that doesn't exist.
+      if (url.trim()) blocks.push({ type: "video", data: { provider: videoProvider(url), url: url.trim(), title } });
       continue;
     }
 

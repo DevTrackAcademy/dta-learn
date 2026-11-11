@@ -1,6 +1,6 @@
 import "server-only";
 import { getViewer, type Viewer } from "@/lib/auth";
-import { getCourseAccess } from "@/lib/access";
+import { getCourseAccess, resolveItemAccess } from "@/lib/access";
 import { HttpError, assertSameOrigin } from "@/lib/http";
 import { createAdminClient } from "@/lib/supabase/server";
 import { loadAttempt } from "./server";
@@ -9,8 +9,9 @@ import type { Course } from "@/lib/types";
 export type AttemptContext = Awaited<ReturnType<typeof loadAttempt>> & { viewer: Viewer };
 
 /**
- * Load the caller's attempt and re-check course access on every call, so a
- * revoked entitlement stops lab use immediately. Results posts are checked
+ * Load the caller's attempt and re-check access on every call, so a revoked
+ * entitlement stops lab use immediately. Labs in a course's free sections
+ * stay usable without an entitlement (src/lib/free-access.ts). Results posts are checked
  * against the session user (design §12: no lab tokens).
  */
 export async function attemptContext(request: Request, attemptId: string): Promise<AttemptContext> {
@@ -19,10 +20,14 @@ export async function attemptContext(request: Request, attemptId: string): Promi
   if (!viewer) throw new HttpError(401, "Sign in required");
   const ctx = await loadAttempt(attemptId, viewer.user.id);
   if (ctx.attempt.course_id) {
-    const { data: course } = await createAdminClient().from("courses").select("id, is_free").eq("id", ctx.attempt.course_id).maybeSingle<Pick<Course, "id" | "is_free">>();
+    const { data: course } = await createAdminClient()
+      .from("courses")
+      .select("id, is_free, status")
+      .eq("id", ctx.attempt.course_id)
+      .maybeSingle<Pick<Course, "id" | "is_free" | "status">>();
     if (course) {
-      const access = await getCourseAccess(viewer, course);
-      if (!access.hasAccess) throw new HttpError(403, "You no longer have access to this course.");
+      const allowed = ctx.item ? (await resolveItemAccess(viewer, ctx.item, course)).canView : (await getCourseAccess(viewer, course)).hasAccess;
+      if (!allowed) throw new HttpError(403, "You no longer have access to this course.");
     }
   }
   if (ctx.attempt.status === "closed") throw new HttpError(409, "This lab attempt was closed. Reopen the lab from the course.");

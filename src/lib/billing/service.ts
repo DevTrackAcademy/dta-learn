@@ -64,9 +64,35 @@ function assertBillingConfigured() {
 }
 
 // ═══ plans ═══════════════════════════════════════════════════════════════════
-export async function getActivePlan(): Promise<BillingPlan | null> {
-  const { data } = await createAdminClient().from("billing_plans").select("*").eq("active", true).maybeSingle<BillingPlan>();
-  return data ?? null;
+export type PlanInterval = BillingPlan["interval"];
+export const PLAN_INTERVALS: PlanInterval[] = ["month", "year"];
+
+/** The configured list price of the all-access plan, in paise (ALL_ACCESS_*_RUPEES). */
+export function configuredPlanPaise(interval: PlanInterval): number {
+  const b = serverEnv.billing();
+  return Math.round((interval === "year" ? b.allAccessYearlyRupees : b.allAccessMonthlyRupees) * 100);
+}
+
+/** The plans on sale in the Studio, one per interval (may not match the configured price). */
+export async function getActivePlans(): Promise<Record<PlanInterval, BillingPlan | null>> {
+  const { data } = await createAdminClient().from("billing_plans").select("*").eq("active", true).returns<BillingPlan[]>();
+  const rows = data ?? [];
+  return { month: rows.find((p) => p.interval === "month") ?? null, year: rows.find((p) => p.interval === "year") ?? null };
+}
+
+/**
+ * The plans learners can buy: on sale AND priced at the configured amount, so
+ * the price shown on the site is always the price Razorpay charges.
+ */
+export async function getSellablePlans(): Promise<Record<PlanInterval, BillingPlan | null>> {
+  const active = await getActivePlans();
+  const ok = (p: BillingPlan | null, i: PlanInterval) => (p && p.amount_paise === configuredPlanPaise(i) ? p : null);
+  return { month: ok(active.month, "month"), year: ok(active.year, "year") };
+}
+
+/** Months of access one billing cycle buys. */
+export function intervalMonths(interval: PlanInterval): number {
+  return interval === "year" ? 12 : 1;
 }
 
 // ═══ one-time course purchase ════════════════════════════════════════════════
@@ -185,14 +211,15 @@ export async function getLiveSubscription(userId: string): Promise<Subscription 
   return data ?? null;
 }
 
-export async function startSubscription(viewer: Viewer): Promise<CheckoutOptions> {
+export async function startSubscription(viewer: Viewer, interval: PlanInterval = "month"): Promise<CheckoutOptions> {
   assertBillingConfigured();
-  const plan = await getActivePlan();
-  if (!plan) throw new HttpError(503, "The all-access plan isn't on sale yet.");
+  const plan = (await getSellablePlans())[interval];
+  if (!plan) throw new HttpError(503, `The ${interval === "year" ? "yearly" : "monthly"} all-access plan isn't on sale yet.`);
   if (await getLiveSubscription(viewer.user.id)) throw new HttpError(409, "You already have an active subscription. Manage it from Billing.");
 
   const notes = { user_id: viewer.user.id, plan_id: plan.id, kind: "all_access" };
-  const remote = await razorpay.createSubscription({ planId: plan.provider_plan_id, totalCount: serverEnv.billing().subscriptionCycles, notes });
+  const cycles = interval === "year" ? serverEnv.billing().subscriptionCyclesYearly : serverEnv.billing().subscriptionCycles;
+  const remote = await razorpay.createSubscription({ planId: plan.provider_plan_id, totalCount: cycles, notes });
   const { error } = await createAdminClient().from("subscriptions").insert({
     user_id: viewer.user.id,
     plan_id: plan.id,
@@ -201,7 +228,7 @@ export async function startSubscription(viewer: Viewer): Promise<CheckoutOptions
   });
   if (error) throw new Error(error.message);
 
-  return { ...checkoutBase(viewer, `${plan.name} — every course, billed monthly`, notes), subscription_id: remote.id };
+  return { ...checkoutBase(viewer, `${plan.name} — every course, billed ${interval === "year" ? "yearly" : "monthly"}`, notes), subscription_id: remote.id };
 }
 
 /**
@@ -235,7 +262,9 @@ export async function syncSubscription(providerSubscriptionId: string, opts: { p
   const now = Date.now();
   const graceMs = serverEnv.billing().graceDays * DAY_MS;
   const paidUntil = currentEnd ? new Date(currentEnd).getTime() : null;
-  const provisional = addMonths(new Date(), 1).getTime(); // first charge verified, period not reported yet
+  const { data: plan } = await admin.from("billing_plans").select("interval").eq("id", row.plan_id).maybeSingle<Pick<BillingPlan, "interval">>();
+  // First charge verified, period not reported yet: assume one billing cycle.
+  const provisional = addMonths(new Date(), intervalMonths(plan?.interval ?? "month")).getTime();
 
   let endsAt: number | null = null; // null = leave the entitlement as it is
   switch (remote.status) {
@@ -351,4 +380,19 @@ export async function getCourseOwnership(userId: string, courseId: string): Prom
     if (e.source === "purchase" && e.course_id === courseId && e.ends_at && (!purchasedUntil || e.ends_at > purchasedUntil)) purchasedUntil = e.ends_at;
   }
   return { purchasedUntil, viaSubscription };
+}
+
+/**
+ * Did the learner once have paid access to this course (purchase, subscription
+ * or grant) that has since ended? Tells "your access ended" apart from a
+ * learner who has only used the free sections.
+ */
+export async function hadLapsedAccess(userId: string, courseId: string): Promise<boolean> {
+  const { data } = await createAdminClient()
+    .from("entitlements")
+    .select("id")
+    .eq("user_id", userId)
+    .or(`scope_type.eq.catalog,course_id.eq.${courseId}`)
+    .limit(1);
+  return Boolean(data?.length);
 }

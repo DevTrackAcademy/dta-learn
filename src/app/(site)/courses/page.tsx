@@ -25,7 +25,7 @@ export default async function CoursesPage({ searchParams }: { searchParams: Prom
 
   return (
     <Container className="space-y-10 py-[var(--sp-block)]">
-      <PageHeader eyebrow="Catalog" title="Courses" description="Every course mixes short articles, hands-on labs and quick quizzes." />
+      <PageHeader eyebrow="Catalog" title="Courses" description="Every course mixes short articles, animated interactive sessions, hands-on labs (terminal, coding and web) and quick quizzes, with Glitch, the AI tutor, on hand." />
 
       <div className="space-y-4">
         <form action="/courses" className="flex max-w-xl gap-3">

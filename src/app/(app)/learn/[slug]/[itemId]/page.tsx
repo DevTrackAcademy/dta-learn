@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { after } from "next/server";
-import { ArrowLeft, ArrowRight, Clock } from "lucide-react";
+import { ArrowLeft, ArrowRight, Clock, Lock } from "lucide-react";
 import { Alert, ButtonLink, Chip } from "@/components/ui";
 import { ArticleBody } from "@/components/blocks/block-renderer";
 import { CompleteButton } from "@/components/learn/complete-button";
@@ -19,6 +19,7 @@ import { isTutorAvailable } from "@/lib/settings";
 import { KIND_META } from "@/components/course/item-icon";
 import { getViewer } from "@/lib/auth";
 import { loadItemForViewer } from "@/lib/access";
+import { FREE_SECTIONS_PER_COURSE, freeSectionIds, isFreeItem } from "@/lib/free-access";
 import { flattenOutline, getOutline } from "@/lib/catalog";
 import { getCourseProgress, touchItem } from "@/lib/progress";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -42,7 +43,7 @@ export default async function LearnPage({ params }: Props) {
 
   const loaded = await loadItemForViewer(viewer, itemId);
   if (!loaded || loaded.course.slug !== slug) notFound();
-  const { item, course, access } = loaded;
+  const { item, course, access, free } = loaded;
   if (!loaded.canView) redirect(`/courses/${course.slug}`);
 
   const outline = await getOutline(course.id);
@@ -50,8 +51,11 @@ export default async function LearnPage({ params }: Props) {
   const index = flat.findIndex((i) => i.id === item.id);
   const prev = index > 0 ? flat[index - 1] : null;
   const next = index >= 0 && index < flat.length - 1 ? flat[index + 1] : null;
-  const canOpen = (i: Item) => access.hasAccess || i.is_preview;
+  // Navigation only: loadItemForViewer() above is what actually enforces the free-section rule.
+  const freeIds = freeSectionIds(outline);
+  const canOpen = (i: Item) => access.hasAccess || access.isStaff || isFreeItem(i, freeIds);
   const nextHref = next && canOpen(next) ? `/learn/${course.slug}/${next.id}` : null;
+  const nextLocked = Boolean(next && !canOpen(next));
 
   const progress = access.enrolled ? await getCourseProgress(viewer.user.id, course.id, flat) : null;
   if (access.enrolled) after(() => touchItem(viewer.user.id, item));
@@ -100,9 +104,15 @@ export default async function LearnPage({ params }: Props) {
   async function renderItem() {
     const admin = createAdminClient();
     const notEnrolledNote = !access.enrolled && !access.isStaff && (
-      <Alert tone="info" title="Preview">
-        You&apos;re previewing this lesson. <Link href={`/courses/${course.slug}`} className="font-bold underline">Enroll</Link> to track progress.
+      <Alert tone="info" title={free && !access.hasAccess ? "Free section" : "Not enrolled"}>
+        {free && !access.hasAccess ? `The first ${FREE_SECTIONS_PER_COURSE} sections of this course are free, labs and quizzes included. ` : ""}
+        <Link href={`/courses/${course.slug}`} className="font-bold underline">{access.hasAccess ? "Enroll" : "Start free"}</Link> to track your progress.
       </Alert>
+    );
+    const unlockCta = nextLocked && (
+      <ButtonLink href={`/courses/${course.slug}`} variant="primary">
+        <Lock className="size-4" /> Unlock the rest of the course
+      </ButtonLink>
     );
 
     const header = (
@@ -136,7 +146,9 @@ export default async function LearnPage({ params }: Props) {
             <ButtonLink href={nextHref} variant="secondary">
               {next?.title} <ArrowRight className="size-4" />
             </ButtonLink>
-          ) : null)}
+          ) : (
+            unlockCta || null
+          ))}
       </footer>
     );
 
@@ -148,7 +160,14 @@ export default async function LearnPage({ params }: Props) {
           {notEnrolledNote}
           {header}
           <ArticleBody blocks={blocks} itemId={item.id} />
-          {navFooter(access.enrolled ? <CompleteButton itemId={item.id} completed={completed} nextHref={nextHref} /> : undefined)}
+          {navFooter(
+            access.enrolled ? (
+              <div className="flex flex-wrap items-center gap-3">
+                <CompleteButton itemId={item.id} completed={completed} nextHref={nextHref} />
+                {unlockCta}
+              </div>
+            ) : undefined,
+          )}
           {tutorOn && <TutorChat itemId={item.id} kind="article" />}
         </article>
       );
@@ -231,7 +250,9 @@ export default async function LearnPage({ params }: Props) {
         <div className="mx-auto w-full max-w-3xl space-y-8 px-4 py-10 md:px-8">
           {header}
           <Alert tone="info" title="Enroll to start this lab">
-            Labs record your progress, so they need an enrollment. <Link href={`/courses/${course.slug}`} className="font-bold underline">Go to the course page</Link>.
+            Labs record your progress, so they need an enrollment
+            {free && !access.hasAccess ? ". This lab is in a free section, so enrolling costs nothing" : ""}.{" "}
+            <Link href={`/courses/${course.slug}`} className="font-bold underline">{access.hasAccess ? "Go to the course page" : "Start free on the course page"}</Link>.
           </Alert>
         </div>
       );

@@ -55,6 +55,11 @@ export const serverEnv = {
     graceDays: Number(process.env.SUBSCRIPTION_GRACE_DAYS ?? 5),
     // Billing cycles authorised up front (Razorpay requires a total_count).
     subscriptionCycles: Number(process.env.SUBSCRIPTION_TOTAL_COUNT ?? 60),
+    subscriptionCyclesYearly: Number(process.env.SUBSCRIPTION_TOTAL_COUNT_YEARLY ?? 10),
+    // All-access list prices in rupees. Only a Razorpay plan with exactly this
+    // amount is sold, so the price on the page is always the price charged.
+    allAccessMonthlyRupees: Number(process.env.ALL_ACCESS_MONTHLY_RUPEES ?? 399),
+    allAccessYearlyRupees: Number(process.env.ALL_ACCESS_YEARLY_RUPEES ?? 2999),
   }),
   xai: () => ({
     apiKey: required("XAI_API_KEY"),

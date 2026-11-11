@@ -17,10 +17,13 @@ export async function enrollAction(formData: FormData): Promise<void> {
 
   const access = await getCourseAccess(viewer, course);
   if (course.status !== "published" && !access.isStaff) redirect("/courses");
-  if (!access.canEnroll) redirect(`/courses/${course.slug}?error=payment`);
+  // Any signed-in learner may enroll in a paid course to use its free sections.
+  // Enrolling never grants paid access: that still needs an entitlement (src/lib/access.ts).
+  if (!access.canEnroll && !access.canStartFree) redirect(`/courses/${course.slug}?error=payment`);
 
   if (!access.enrolled) {
-    await enroll(viewer.user.id, course.id, course.is_free ? "free" : access.entitled ? "entitlement" : "staff");
+    const source = course.is_free ? "free" : access.entitled ? "entitlement" : access.isStaff ? "staff" : "free_sections";
+    await enroll(viewer.user.id, course.id, source);
     await logEvent({ actorId: viewer.user.id, verb: "enrolled", objectType: "course", objectId: course.id });
   }
   const first = flattenOutline(await getOutline(course.id))[0];

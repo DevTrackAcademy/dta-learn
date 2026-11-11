@@ -1,19 +1,28 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/server";
 import { isStaffRole, type Viewer } from "@/lib/auth";
+import { FREE_SECTIONS_PER_COURSE, canViewItem, isFreeItem } from "@/lib/free-access";
 import type { Course, Enrollment, Item } from "@/lib/types";
 
 /**
  * One access decision for the whole app (design §13): staff, a free course
  * the learner enrolled in, or an active entitlement for the course or the
  * catalog. Mirrors public.has_course_access() in the database.
+ *
+ * On top of that, the first sections of every course are free for any
+ * signed-in learner (src/lib/free-access.ts). Those are checked per item
+ * in resolveItemAccess(), never by hiding links in the UI.
  */
 export interface CourseAccess {
   isStaff: boolean;
   enrolled: boolean;
   entitled: boolean;
+  /** Full access to every item of the course. */
   hasAccess: boolean;
+  /** May enroll with full access (free course, entitlement or staff). */
   canEnroll: boolean;
+  /** Signed in without full access to a paid course: may enroll to use the free sections. */
+  canStartFree: boolean;
   enrollment: Enrollment | null;
 }
 
@@ -34,7 +43,7 @@ export async function hasActiveEntitlement(userId: string, courseId: string): Pr
 
 export async function getCourseAccess(viewer: Viewer | null, course: Pick<Course, "id" | "is_free">): Promise<CourseAccess> {
   if (!viewer) {
-    return { isStaff: false, enrolled: false, entitled: false, hasAccess: false, canEnroll: course.is_free, enrollment: null };
+    return { isStaff: false, enrolled: false, entitled: false, hasAccess: false, canEnroll: course.is_free, canStartFree: false, enrollment: null };
   }
   const isStaff = isStaffRole(viewer.profile.role);
   const admin = createAdminClient();
@@ -44,13 +53,48 @@ export async function getCourseAccess(viewer: Viewer | null, course: Pick<Course
   ]);
   const enrolled = Boolean(enrollment);
   const hasAccess = isStaff || entitled || (course.is_free && enrolled);
-  return { isStaff, enrolled, entitled, hasAccess, canEnroll: course.is_free || entitled || isStaff, enrollment: enrollment ?? null };
+  const canEnroll = course.is_free || entitled || isStaff;
+  return { isStaff, enrolled, entitled, hasAccess, canEnroll, canStartFree: !canEnroll, enrollment: enrollment ?? null };
+}
+
+/** Ids of the course's free sections (the first FREE_SECTIONS_PER_COURSE by position). */
+export async function getFreeSectionIds(courseId: string): Promise<Set<string>> {
+  const { data } = await createAdminClient()
+    .from("sections")
+    .select("id")
+    .eq("course_id", courseId)
+    .order("position")
+    .limit(FREE_SECTIONS_PER_COURSE);
+  return new Set(((data ?? []) as { id: string }[]).map((s) => s.id));
+}
+
+export interface ItemAccess {
+  access: CourseAccess;
+  /** The item is in a free section (or is a Studio preview). */
+  free: boolean;
+  /** True when the viewer may open the item's content. */
+  canView: boolean;
+}
+
+/** The per-item access decision used by every page and API route. */
+export async function resolveItemAccess(
+  viewer: Viewer | null,
+  item: Pick<Item, "section_id" | "is_preview">,
+  course: Pick<Course, "id" | "is_free" | "status">,
+): Promise<ItemAccess> {
+  const access = await getCourseAccess(viewer, course);
+  // Only look up the free sections when they could change the answer.
+  const free = item.is_preview || (!access.hasAccess && isFreeItem(item, await getFreeSectionIds(course.id)));
+  const canView = canViewItem({ isStaff: access.isStaff, published: course.status === "published", signedIn: Boolean(viewer), free, hasAccess: access.hasAccess });
+  return { access, free, canView };
 }
 
 export interface LoadedItem {
   item: Item;
   course: Course;
   access: CourseAccess;
+  /** The item is in a free section (or is a Studio preview). */
+  free: boolean;
   /** True when the viewer may open the item's content. */
   canView: boolean;
 }
@@ -62,11 +106,9 @@ export async function loadItemForViewer(viewer: Viewer | null, itemId: string): 
   if (!item) return null;
   const { data: course } = await admin.from("courses").select("*").eq("id", item.course_id).maybeSingle<Course>();
   if (!course) return null;
-  const access = await getCourseAccess(viewer, course);
-  const published = course.status === "published";
-  if (!published && !access.isStaff) return null;
-  const canView = access.isStaff || (published && (item.is_preview ? Boolean(viewer) : access.hasAccess));
-  return { item, course, access, canView };
+  const { access, free, canView } = await resolveItemAccess(viewer, item, course);
+  if (course.status !== "published" && !access.isStaff) return null;
+  return { item, course, access, free, canView };
 }
 
 /** Enroll a learner (idempotent). Paid courses need an entitlement first. */

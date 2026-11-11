@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { getViewer } from "@/lib/auth";
-import { getCourseAccess } from "@/lib/access";
+import { getCourseAccess, resolveItemAccess } from "@/lib/access";
 import { flattenOutline, getOutline } from "@/lib/catalog";
 import { buildTerminalPayload, loadAttempt } from "@/lib/labs/server";
 import { HttpError } from "@/lib/http";
@@ -45,8 +45,9 @@ export default async function TerminalLabPage({
   if (ctx.attempt.course_id) {
     const { data: course } = await createAdminClient().from("courses").select("*").eq("id", ctx.attempt.course_id).maybeSingle<Course>();
     if (course) {
-      const access = await getCourseAccess(viewer, course);
-      if (!access.hasAccess) redirect(`/courses/${course.slug}`);
+      // Same rule as the lab API: free-section labs need only a sign-in, the rest need course access.
+      const allowed = ctx.item ? (await resolveItemAccess(viewer, ctx.item, course)).canView : (await getCourseAccess(viewer, course)).hasAccess;
+      if (!allowed) redirect(`/courses/${course.slug}`);
       backHref = ctx.item ? `/learn/${course.slug}/${ctx.item.id}` : `/courses/${course.slug}`;
       const flat = flattenOutline(await getOutline(course.id));
       const idx = ctx.item ? flat.findIndex((i) => i.id === ctx.item!.id) : -1;

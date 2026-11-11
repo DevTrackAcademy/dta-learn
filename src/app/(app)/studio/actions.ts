@@ -877,44 +877,50 @@ export async function setImageStatus(id: string, status: "active" | "retired"): 
 
 // ═══ Billing and AI tutor (admin) ═══════════════════════════════════════════
 /**
- * Put a monthly all-access plan on sale. Either creates a new Razorpay Plan
- * (plans are immutable there, so a price change is a new plan) or links one
- * made in the Razorpay Dashboard. Existing subscribers stay on their plan.
+ * Put a monthly or yearly all-access plan on sale. Either creates a new
+ * Razorpay Plan (plans are immutable there, so a price change is a new plan)
+ * or links one made in the Razorpay Dashboard. Existing subscribers stay on
+ * their plan. Only a plan priced at ALL_ACCESS_*_RUPEES is sold to learners.
  */
-export async function setBillingPlan(input: { mode: "create"; name: string; amountRupees: number } | { mode: "link"; planId: string }): Promise<ActionResult> {
+export async function setBillingPlan(
+  input: { mode: "create"; interval: "month" | "year"; name: string; amountRupees: number } | { mode: "link"; interval: "month" | "year"; planId: string },
+): Promise<ActionResult> {
   return guard(async () => {
     const viewer = await requireAdmin();
     if (!serverEnv.razorpayConfigured()) throw new StudioError("Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET first.");
+    const interval = z.enum(["month", "year"]).parse(input.interval);
+    const period = interval === "year" ? "yearly" : "monthly";
     let plan: { id: string; name: string; amountPaise: number };
     if (input.mode === "create") {
       const clean = z.object({ name: z.string().trim().min(2).max(80), amountRupees: z.number().int().min(1).max(100000) }).parse(input);
-      const remote = await razorpay.createPlan({ name: clean.name, amountPaise: clean.amountRupees * 100, description: "Every course, billed monthly" });
+      const remote = await razorpay.createPlan({ name: clean.name, amountPaise: clean.amountRupees * 100, period, description: `Every course, billed ${period}` });
       plan = { id: remote.id, name: clean.name, amountPaise: remote.item.amount };
     } else {
       const planId = z.string().trim().regex(/^plan_[A-Za-z0-9]+$/, "Razorpay plan ids look like plan_XXXXXXXX").parse(input.planId);
       const remote = await razorpay.fetchPlan(planId);
-      if (remote.period !== "monthly" || remote.interval !== 1) throw new StudioError("That plan isn't billed every month.");
+      if (remote.period !== period || remote.interval !== 1) throw new StudioError(`That plan isn't billed every ${interval}.`);
       if (remote.item.currency !== "INR") throw new StudioError("Only INR plans are supported.");
       plan = { id: remote.id, name: remote.item.name, amountPaise: remote.item.amount };
     }
     const admin = createAdminClient();
-    await admin.from("billing_plans").update({ active: false }).eq("active", true);
+    await admin.from("billing_plans").update({ active: false }).eq("active", true).eq("interval", interval);
     const { error } = await admin.from("billing_plans").upsert(
-      { provider_plan_id: plan.id, name: plan.name, amount_paise: plan.amountPaise, interval: "month", active: true, created_by: viewer.user.id },
+      { provider_plan_id: plan.id, name: plan.name, amount_paise: plan.amountPaise, interval, active: true, created_by: viewer.user.id },
       { onConflict: "provider,provider_plan_id" },
     );
     if (error) throw new StudioError(error.message);
-    await audit({ actorId: viewer.user.id, action: "billing_plan.activate", resourceType: "billing_plan", resourceId: plan.id, after: plan });
+    await audit({ actorId: viewer.user.id, action: "billing_plan.activate", resourceType: "billing_plan", resourceId: plan.id, after: { ...plan, interval } });
     revalidatePath("/studio/settings");
     revalidatePath("/pricing");
   });
 }
 
-export async function stopSellingPlan(): Promise<ActionResult> {
+export async function stopSellingPlan(interval: "month" | "year"): Promise<ActionResult> {
   return guard(async () => {
     const viewer = await requireAdmin();
-    await createAdminClient().from("billing_plans").update({ active: false }).eq("active", true);
-    await audit({ actorId: viewer.user.id, action: "billing_plan.deactivate", resourceType: "billing_plan" });
+    const clean = z.enum(["month", "year"]).parse(interval);
+    await createAdminClient().from("billing_plans").update({ active: false }).eq("active", true).eq("interval", clean);
+    await audit({ actorId: viewer.user.id, action: "billing_plan.deactivate", resourceType: "billing_plan", after: { interval: clean } });
     revalidatePath("/studio/settings");
     revalidatePath("/pricing");
   });

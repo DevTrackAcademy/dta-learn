@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Award, Bot, CheckCircle2, Circle, Clock, Eye, Infinity as InfinityIcon, Lock, PlayCircle } from "lucide-react";
+import { ArrowUpRight, Award, Bot, CheckCircle2, Circle, Clock, Gift, Infinity as InfinityIcon, Lock, MessagesSquare, PlayCircle } from "lucide-react";
 import { Alert, ButtonLink, Chip, Container, Eyebrow, Progress } from "@/components/ui";
 import { CourseCover } from "@/components/course/course-card";
 import { ItemIcon, KIND_META } from "@/components/course/item-icon";
@@ -9,13 +9,15 @@ import { Markdown } from "@/components/markdown";
 import { CheckoutButton } from "@/components/billing/checkout-button";
 import { getViewer } from "@/lib/auth";
 import { getCourseAccess } from "@/lib/access";
-import { getActivePlan, getCourseOwnership, type CourseOwnership } from "@/lib/billing/service";
+import { getCourseOwnership, getSellablePlans, hadLapsedAccess, type CourseOwnership, type PlanInterval } from "@/lib/billing/service";
 import { serverEnv } from "@/lib/env";
 import { flattenOutline, getCourseBySlug, getOutline } from "@/lib/catalog";
+import { FREE_SECTIONS_PER_COURSE, freeSectionIds, isFreeItem } from "@/lib/free-access";
+import { interviewFor } from "@/lib/site-links";
 import { getCourseProgress } from "@/lib/progress";
 import { createAdminClient } from "@/lib/supabase/server";
 import { formatDate, formatPrice, pluralize } from "@/lib/utils";
-import type { BillingPlan, Course, RuntimeType } from "@/lib/types";
+import type { BillingPlan, Course, Item, RuntimeType } from "@/lib/types";
 import { enrollAction } from "./actions";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ error?: string; purchased?: string }> };
@@ -55,14 +57,28 @@ export default async function CoursePage({ params, searchParams }: Props) {
   const counts = { article: 0, lab: 0, quiz: 0, session: 0 };
   items.forEach((i) => counts[i.kind]++);
 
-  const canOpen = (isPreview: boolean) => access.hasAccess || (isPreview && Boolean(viewer));
+  // Free sections are enforced on the server (src/lib/access.ts); this only decides what to link.
+  // Signed-out visitors get links too: the lesson page sends them to sign in first.
+  const freeIds = freeSectionIds(outline);
+  const isFree = (item: Item) => isFreeItem(item, freeIds);
+  const canOpen = (item: Item) => access.hasAccess || isFree(item);
+  const freeCounts = { article: 0, lab: 0, quiz: 0, session: 0 };
+  items.filter(isFree).forEach((i) => freeCounts[i.kind]++);
+  const freeSummary = [pluralize(freeCounts.article, "article"), pluralize(freeCounts.lab, "lab"), pluralize(freeCounts.quiz, "quiz", "quizzes")].join(", ");
 
   const paid = !course.is_free;
-  const [ownership, plan] = await Promise.all([
+  const locked = paid && !access.hasAccess;
+  const [ownership, plans, lapsed] = await Promise.all([
     viewer && paid ? getCourseOwnership(viewer.user.id, course.id) : Promise.resolve(null),
-    paid ? getActivePlan() : Promise.resolve(null),
+    paid ? getSellablePlans() : Promise.resolve(null),
+    viewer && locked && access.enrolled ? hadLapsedAccess(viewer.user.id, course.id) : Promise.resolve(false),
   ]);
-  const expired = Boolean(progress) && paid && !access.hasAccess;
+  const expired = locked && lapsed;
+  const continueItem =
+    [resumeItem, nextItem].find((i) => i && canOpen(i) && !progress?.completed.has(i.id)) ??
+    items.find((i) => isFree(i) && !progress?.completed.has(i.id)) ??
+    items.find(isFree);
+  const interview = interviewFor(course);
 
   return (
     <>
@@ -95,7 +111,7 @@ export default async function CoursePage({ params, searchParams }: Props) {
             </div>
             <div className="space-y-4 p-6">
               {error === "payment" && !access.hasAccess && (
-                <Alert tone="warning" title="This is a paid course">Buy it or subscribe below to unlock every lesson and lab.</Alert>
+                <Alert tone="warning" title="This is a paid course">Buy it or subscribe below to unlock every article, interactive session, lab and quiz.</Alert>
               )}
               {purchased && access.hasAccess && (
                 <Alert tone="success" title="Payment received 🎉">
@@ -107,46 +123,86 @@ export default async function CoursePage({ params, searchParams }: Props) {
                   Your progress is saved. Renew below to pick up where you left off.
                 </Alert>
               )}
-              {progress && !expired ? (
-                <>
-                  <div className="flex items-baseline justify-between">
-                    <span className="eyebrow">Your progress</span>
-                    <span className="font-display text-2xl font-extrabold tabular-nums">{progress.percent}%</span>
-                  </div>
-                  <Progress value={progress.percent} />
-                  <p className="text-sm text-ink/70">
-                    {progress.completedCount} of {progress.total} items complete
-                  </p>
-                  {resumeItem && (
-                    <ButtonLink href={`/learn/${course.slug}/${resumeItem.id}`} size="lg" className="w-full">
-                      <PlayCircle className="size-5" /> {progress.completedCount ? "Continue" : "Start course"}
-                    </ButtonLink>
-                  )}
-                  {certificate && (
-                    <ButtonLink href={`/verify/${certificate.public_code}`} variant="secondary" className="w-full">
-                      <Award className="size-4" /> View certificate
-                    </ButtonLink>
-                  )}
-                  {ownership && <AccessNote ownership={ownership} course={course} />}
-                </>
+              {!locked ? (
+                progress ? (
+                  <>
+                    <ProgressBlock percent={progress.percent} done={progress.completedCount} total={progress.total} />
+                    {resumeItem && (
+                      <ButtonLink href={`/learn/${course.slug}/${resumeItem.id}`} size="lg" className="w-full">
+                        <PlayCircle className="size-5" /> {progress.completedCount ? "Continue" : "Start course"}
+                      </ButtonLink>
+                    )}
+                    {certificate && (
+                      <>
+                        <ButtonLink href={`/verify/${certificate.public_code}`} variant="secondary" className="w-full">
+                          <Award className="size-4" /> View certificate
+                        </ButtonLink>
+                        <a href={interview.href} target="_blank" rel="noopener noreferrer" className="block rounded-2xl border-[3px] border-ink bg-mint/40 p-4 hover:bg-mint/60">
+                          <span className="eyebrow">Course complete</span>
+                          <span className="mt-1 flex items-center gap-1.5 font-display font-bold">
+                            Now take a {interview.label} <ArrowUpRight className="size-4" />
+                          </span>
+                          <span className="mt-1 block text-xs text-ink/70">An AI mock interview on what you just learned.</span>
+                        </a>
+                      </>
+                    )}
+                    {ownership && <AccessNote ownership={ownership} course={course} />}
+                  </>
+                ) : (
+                  <>
+                    <p className="font-display text-3xl font-extrabold">{course.is_free ? "Free" : formatPrice(course.price_paise)}</p>
+                    {!viewer ? (
+                      <ButtonLink href={`/login?next=${encodeURIComponent(`/courses/${course.slug}`)}`} size="lg" className="w-full">
+                        Sign in to enroll
+                      </ButtonLink>
+                    ) : (
+                      <form action={enrollAction}>
+                        <input type="hidden" name="courseId" value={course.id} />
+                        <button type="submit" className="btn btn-primary btn-lg w-full">
+                          {access.isStaff && !course.is_free ? "Enroll (staff access)" : "Enroll now"}
+                        </button>
+                      </form>
+                    )}
+                  </>
+                )
               ) : (
                 <>
-                  {!expired && <p className="font-display text-3xl font-extrabold">{course.is_free ? "Free" : formatPrice(course.price_paise)}</p>}
-                  {!viewer ? (
-                    <ButtonLink href={`/login?next=${encodeURIComponent(`/courses/${course.slug}`)}`} size="lg" className="w-full">
-                      Sign in to enroll
-                    </ButtonLink>
-                  ) : access.canEnroll ? (
-                    <form action={enrollAction}>
-                      <input type="hidden" name="courseId" value={course.id} />
-                      <button type="submit" className="btn btn-primary btn-lg w-full">
-                        {access.isStaff && !course.is_free ? "Enroll (staff access)" : "Enroll now"}
-                      </button>
-                    </form>
-                  ) : (
-                    <PurchaseOptions course={course} plan={plan} />
+                  {progress && (
+                    <>
+                      <ProgressBlock percent={progress.percent} done={progress.completedCount} total={progress.total} />
+                      {continueItem && (
+                        <ButtonLink href={`/learn/${course.slug}/${continueItem.id}`} variant="secondary" className="w-full">
+                          <PlayCircle className="size-4" /> {progress.completedCount ? "Continue the free sections" : "Start the free sections"}
+                        </ButtonLink>
+                      )}
+                    </>
                   )}
-                  <p className="text-xs text-ink/60">Preview lessons are open to any signed-in learner.</p>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <p className="font-display text-3xl font-extrabold">{formatPrice(course.price_paise)}</p>
+                    {!progress &&
+                      (viewer ? (
+                        <form action={enrollAction}>
+                          <input type="hidden" name="courseId" value={course.id} />
+                          <button type="submit" className="btn btn-secondary">
+                            <Gift className="size-4" /> Start free
+                          </button>
+                        </form>
+                      ) : (
+                        <ButtonLink href={`/signup?next=${encodeURIComponent(`/courses/${course.slug}`)}`} variant="secondary">
+                          <Gift className="size-4" /> Start free
+                        </ButtonLink>
+                      ))}
+                  </div>
+                  <p className="text-xs text-ink/70">
+                    <strong>The first {FREE_SECTIONS_PER_COURSE} sections are free</strong> for any signed-in learner: {freeSummary}. No card needed.
+                  </p>
+                  {viewer ? (
+                    <PurchaseOptions course={course} plans={plans} />
+                  ) : (
+                    <ButtonLink href={`/login?next=${encodeURIComponent(`/courses/${course.slug}`)}`} size="lg" className="w-full">
+                      Sign in to buy
+                    </ButtonLink>
+                  )}
                 </>
               )}
             </div>
@@ -171,13 +227,14 @@ export default async function CoursePage({ params, searchParams }: Props) {
                 <div className="flex items-center gap-3 border-b-4 border-ink bg-paper-sunk px-5 py-3">
                   <span className="font-mono text-xs font-bold text-ink/50">{String(si + 1).padStart(2, "0")}</span>
                   <h3 className="font-display text-lg font-bold">{section.title}</h3>
+                  {locked && freeIds.has(section.id) && <Chip tone="mint"><Gift className="size-3" />Free</Chip>}
                   <span className="ml-auto font-mono text-[11px] font-bold uppercase tracking-wider text-ink/50">{pluralize(section.items.length, "item")}</span>
                 </div>
                 {section.description && <p className="border-b-2 border-ink/10 px-5 py-3 text-sm text-ink/70">{section.description}</p>}
                 <ul>
                   {section.items.map((item) => {
                     const done = progress?.completed.has(item.id);
-                    const open = canOpen(item.is_preview);
+                    const open = canOpen(item);
                     const content = (
                       <>
                         <ItemIcon kind={item.kind} runtime={item.lab_id ? runtimeByLab.get(item.lab_id) : null} />
@@ -190,7 +247,7 @@ export default async function CoursePage({ params, searchParams }: Props) {
                             {!item.required ? " · optional" : ""}
                           </span>
                         </span>
-                        {item.is_preview && !access.hasAccess && <Chip tone="sky"><Eye className="size-3" />Preview</Chip>}
+                        {locked && isFree(item) && <Chip tone="mint"><Gift className="size-3" />Free</Chip>}
                         {done ? (
                           <CheckCircle2 className="size-5 text-ink" aria-label="Completed" />
                         ) : open ? (
@@ -229,6 +286,20 @@ export default async function CoursePage({ params, searchParams }: Props) {
               </div>
             </div>
           )}
+          <a href={interview.href} target="_blank" rel="noopener noreferrer" className="card-brut card-hover block p-6">
+            <div className="flex items-start gap-4">
+              <div className="grid size-12 shrink-0 place-items-center rounded-2xl border-4 border-ink bg-sky">
+                <MessagesSquare className="size-6" />
+              </div>
+              <div className="space-y-1">
+                <Eyebrow>AI Interview Prep</Eyebrow>
+                <p className="flex items-center gap-1 font-display text-lg font-bold leading-tight">
+                  Test yourself with an AI mock interview <ArrowUpRight className="size-4 shrink-0" />
+                </p>
+                <p className="text-sm text-ink/70">Practise a {interview.label} on interview.devtrackacademy.com, then come back to the labs you found hardest.</p>
+              </div>
+            </div>
+          </a>
           <div className="card-brut p-6">
             <Eyebrow>Certificate</Eyebrow>
             <p className="mt-3 text-sm text-ink/75">
@@ -241,12 +312,31 @@ export default async function CoursePage({ params, searchParams }: Props) {
   );
 }
 
+function ProgressBlock({ percent, done, total }: { percent: number; done: number; total: number }) {
+  return (
+    <>
+      <div className="flex items-baseline justify-between">
+        <span className="eyebrow">Your progress</span>
+        <span className="font-display text-2xl font-extrabold tabular-nums">{percent}%</span>
+      </div>
+      <Progress value={percent} />
+      <p className="text-sm text-ink/70">
+        {done} of {total} items complete
+      </p>
+    </>
+  );
+}
+
 /** The two ways to unlock a paid course: own it for N months, or subscribe to everything. */
-function PurchaseOptions({ course, plan }: { course: Course; plan: BillingPlan | null }) {
+function PurchaseOptions({ course, plans }: { course: Course; plans: Record<PlanInterval, BillingPlan | null> | null }) {
   if (!serverEnv.razorpayConfigured()) {
     return <Alert tone="info">Online payments aren&apos;t switched on yet. Contact us to get access.</Alert>;
   }
   const months = serverEnv.billing().courseAccessMonths;
+  const offers = (["year", "month"] as const).flatMap((interval) => {
+    const plan = plans?.[interval];
+    return plan ? [{ interval, plan }] : [];
+  });
   return (
     <div className="space-y-4">
       {course.price_paise ? (
@@ -254,20 +344,22 @@ function PurchaseOptions({ course, plan }: { course: Course; plan: BillingPlan |
           <CheckoutButton kind="course" courseId={course.id}>
             Buy for {formatPrice(course.price_paise)}
           </CheckoutButton>
-          <p className="text-xs text-ink/60">One-time payment · this course for {months} months · lessons, labs, quizzes, certificate and the AI tutor.</p>
+          <p className="text-xs text-ink/60">One-time payment · this course for {months} months · articles, interactive sessions, labs, quizzes, certificate and Glitch, the AI tutor.</p>
         </div>
       ) : null}
-      {plan && (
+      {offers.length > 0 && (
         <div className="space-y-2 rounded-2xl border-[3px] border-ink bg-sky/20 p-4">
           <p className="flex items-center gap-1.5 font-display font-bold">
             <InfinityIcon className="size-4" /> Or get every course
           </p>
           <p className="text-sm text-ink/75">
-            <strong>{formatPrice(plan.amount_paise)}/month</strong> unlocks the whole catalog, plus <Bot className="inline size-3.5" /> Glitch, the AI tutor. Cancel anytime.
+            All-Access unlocks the whole catalog, plus every new course the day it launches and <Bot className="inline size-3.5" /> Glitch, the AI tutor. Cancel anytime.
           </p>
-          <CheckoutButton kind="subscription" variant="dark">
-            Subscribe — {formatPrice(plan.amount_paise)}/mo
-          </CheckoutButton>
+          {offers.map(({ interval, plan }) => (
+            <CheckoutButton key={interval} kind="subscription" interval={interval} variant={interval === "year" ? "dark" : "secondary"} size="sm">
+              Subscribe · {formatPrice(plan.amount_paise)}/{interval === "year" ? "year" : "month"}
+            </CheckoutButton>
+          ))}
           <Link href="/pricing" className="block text-center text-xs font-bold underline">Compare plans</Link>
         </div>
       )}

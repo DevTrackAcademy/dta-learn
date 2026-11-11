@@ -19,7 +19,7 @@ export const metadata: Metadata = {
     template: "%s · DevTrackAcademy Learn",
   },
   description:
-    "Interactive developer courses: read a short article, do it in a real Linux terminal or code editor in your browser, get checked automatically, and move on.",
+    "Interactive developer courses: short articles, animated interactive sessions, and labs in a real Linux terminal, a code editor or a live web editor, all in your browser, auto-checked, with Glitch, an AI tutor to chat with.",
   icons: { icon: "/images/logo.png", apple: "/images/logo.png" },
 };
 

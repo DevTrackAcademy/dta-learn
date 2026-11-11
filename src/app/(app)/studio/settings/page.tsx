@@ -28,13 +28,14 @@ export default async function SettingsPage() {
       <section className="space-y-4">
         <Eyebrow>Payments · all-access plan</Eyebrow>
         <p className="max-w-3xl text-sm text-ink/70">
-          Single courses are sold at the price set on each course. The monthly plan unlocks every course. Payments go through Razorpay, and access is granted as entitlements (Learners shows them).
+          Single courses are sold at the price set on each course. The monthly and yearly plans unlock every course, including new ones. Payments go through Razorpay, and access is granted as entitlements (Learners shows them).
         </p>
         <BillingPanel
           plans={(plans ?? []) as BillingPlan[]}
           configured={serverEnv.razorpayConfigured()}
           webhookConfigured={Boolean(process.env.RAZORPAY_WEBHOOK_SECRET)}
           courseAccessMonths={serverEnv.billing().courseAccessMonths}
+          configuredRupees={{ month: serverEnv.billing().allAccessMonthlyRupees, year: serverEnv.billing().allAccessYearlyRupees }}
         />
       </section>
       <section className="space-y-4">

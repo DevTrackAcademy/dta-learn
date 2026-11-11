@@ -49,6 +49,7 @@ function loadCheckout(): Promise<void> {
 export function CheckoutButton({
   kind,
   courseId,
+  interval = "month",
   children,
   variant = "primary",
   size = "lg",
@@ -56,6 +57,8 @@ export function CheckoutButton({
 }: {
   kind: "course" | "subscription";
   courseId?: string;
+  /** Subscription billing period. */
+  interval?: "month" | "year";
   children: ReactNode;
   variant?: "primary" | "secondary" | "dark";
   size?: "sm" | "lg";
@@ -70,7 +73,7 @@ export function CheckoutButton({
     setError(null);
     try {
       const [options] = await Promise.all([
-        api<Record<string, unknown>>(kind === "course" ? "/api/billing/orders" : "/api/billing/subscriptions", { body: kind === "course" ? { courseId } : {} }),
+        api<Record<string, unknown>>(kind === "course" ? "/api/billing/orders" : "/api/billing/subscriptions", { body: kind === "course" ? { courseId } : { interval } }),
         loadCheckout(),
       ]);
       if (!window.Razorpay) throw new Error("Razorpay Checkout failed to start.");

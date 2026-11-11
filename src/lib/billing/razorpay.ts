@@ -71,9 +71,9 @@ export const razorpay = {
   createOrder: (input: { amountPaise: number; receipt: string; notes: Record<string, string> }) =>
     rzp<RazorpayOrder>("/orders", { body: { amount: input.amountPaise, currency: "INR", receipt: input.receipt, notes: input.notes } }),
 
-  createPlan: (input: { name: string; amountPaise: number; description?: string }) =>
+  createPlan: (input: { name: string; amountPaise: number; period: "monthly" | "yearly"; description?: string }) =>
     rzp<RazorpayPlan>("/plans", {
-      body: { period: "monthly", interval: 1, item: { name: input.name, amount: input.amountPaise, currency: "INR", description: input.description } },
+      body: { period: input.period, interval: 1, item: { name: input.name, amount: input.amountPaise, currency: "INR", description: input.description } },
     }),
 
   fetchPlan: (planId: string) => rzp<RazorpayPlan>(`/plans/${encodeURIComponent(planId)}`),

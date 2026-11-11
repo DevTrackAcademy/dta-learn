@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { BadgeCheck, ShieldAlert } from "lucide-react";
+import { ArrowUpRight, BadgeCheck, MessagesSquare, ShieldAlert } from "lucide-react";
 import { Alert, Chip, Container } from "@/components/ui";
 import { Wordmark } from "@/components/site/wordmark";
+import { getViewer } from "@/lib/auth";
+import { interviewFor } from "@/lib/site-links";
 import { createAdminClient } from "@/lib/supabase/server";
 import { isValidCertificateCode } from "@/lib/certificate-code";
 import { formatDate } from "@/lib/utils";
@@ -33,12 +35,42 @@ export default async function CertificatePage({ params, searchParams }: Props) {
   if (!cert) notFound();
   const valid = cert.status === "valid";
 
+  // Just finished: point the learner at the matching AI mock interview (owner only).
+  let interview: ReturnType<typeof interviewFor> | null = null;
+  if (isNew && valid) {
+    const viewer = await getViewer();
+    if (viewer?.user.id === cert.user_id) {
+      const { data: course } = await createAdminClient().from("courses").select("tags").eq("id", cert.course_id).maybeSingle<{ tags: string[] }>();
+      interview = interviewFor({ tags: course?.tags ?? [] });
+    }
+  }
+
   return (
     <Container className="space-y-8 py-[var(--sp-block)] print:p-0">
       {isNew && valid && (
         <Alert tone="success" title="Congratulations — you finished the course!" className="print:hidden">
           Your certificate is ready. Share this page&apos;s link or print it to PDF.
         </Alert>
+      )}
+      {interview && (
+        <a
+          href={interview.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="card-brut card-hover mx-auto flex max-w-4xl flex-col gap-4 p-6 print:hidden sm:flex-row sm:items-center"
+        >
+          <div className="grid size-14 shrink-0 place-items-center rounded-2xl border-4 border-ink bg-sky">
+            <MessagesSquare className="size-7" />
+          </div>
+          <div className="flex-1 space-y-1">
+            <p className="eyebrow">Next step</p>
+            <p className="font-display text-2xl font-bold leading-tight">Now take a {interview.label}</p>
+            <p className="text-sm text-ink/70">An AI mock interview on what you just learned, at interview.devtrackacademy.com.</p>
+          </div>
+          <span className="btn btn-primary shrink-0">
+            Start the interview <ArrowUpRight className="size-4" />
+          </span>
+        </a>
       )}
 
       <div className="relative mx-auto max-w-4xl overflow-hidden rounded-3xl border-[6px] border-ink bg-white p-8 shadow-brut-lg print:shadow-none md:p-14">

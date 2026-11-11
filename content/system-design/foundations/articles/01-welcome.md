@@ -17,7 +17,6 @@ Every section uses the same rhythm:
 
 | Step | What it is | Why |
 | --- | --- | --- |
-| 🎬 **Video** | A short animated story at the top of the main article | Builds intuition |
 | 📄 **Article** | The concept, a diagram, an options table, failure modes and an interactive animation | Depth and vocabulary |
 | 🧪 **Lab** | You build the mechanism yourself: a load balancer, a cache, a rate limiter… | Turns words into understanding |
 | 🎮 **Practice** | An interactive session: pick the right tool for a situation, tune a simulation | Judgement, not memorisation |

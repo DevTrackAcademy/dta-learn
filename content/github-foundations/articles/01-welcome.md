@@ -26,7 +26,7 @@ GH-900 is aimed at *everyone* who uses GitHub, including project managers, desig
 
 Each section follows the same pattern:
 
-- **Articles** explain the concepts. Many start with a video.
+- **Articles** explain the concepts, with diagrams and interactive animations.
 - **Labs** give you a real Linux terminal in your browser with Git installed. You can't break anything, so experiment freely.
 - **Quizzes** check your understanding with exam-style questions.
 

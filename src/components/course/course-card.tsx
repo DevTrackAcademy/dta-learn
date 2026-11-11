@@ -2,6 +2,7 @@ import Link from "next/link";
 import { BookOpenText, CircleHelp, Clock, FlaskConical, MousePointerClick } from "lucide-react";
 import { Chip, Progress } from "@/components/ui";
 import type { CourseSummary } from "@/lib/catalog";
+import { FREE_SECTIONS_PER_COURSE } from "@/lib/free-access";
 import { cn, formatPrice } from "@/lib/utils";
 
 const LEVEL_TONE = { beginner: "mint", intermediate: "yellow", advanced: "coral" } as const;
@@ -36,7 +37,14 @@ export function CourseCard({ course, index = 0, progress }: { course: CourseSumm
         <CourseCover course={course} />
         <div className="absolute left-3 top-3 flex gap-2">
           <Chip tone={LEVEL_TONE[course.level]}>{course.level}</Chip>
-          {course.is_free ? <Chip tone="mint">Free</Chip> : <Chip tone="yellow">{formatPrice(course.price_paise)}</Chip>}
+          {course.is_free ? (
+            <Chip tone="mint">Free</Chip>
+          ) : (
+            <>
+              <Chip tone="yellow">{formatPrice(course.price_paise)}</Chip>
+              <Chip tone="mint">First {FREE_SECTIONS_PER_COURSE} sections free</Chip>
+            </>
+          )}
         </div>
       </div>
       <div className="flex flex-1 flex-col gap-3 p-5">
