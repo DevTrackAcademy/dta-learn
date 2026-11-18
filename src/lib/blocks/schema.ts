@@ -24,7 +24,9 @@ export const blockDataSchemas = {
   }),
   video: z.object({
     provider: z.enum(["youtube", "vimeo", "bunny", "file"]).default("youtube"),
-    url: z.string().min(1),
+    // Empty = video not recorded yet: learners see a "Video coming soon" frame
+    // until someone pastes a URL into this block in Studio.
+    url: z.string().trim().default(""),
     title: z.string().optional(),
   }),
   file: z.object({

@@ -7,7 +7,7 @@
 //   :::
 //
 //   ::video[Video title](https://youtu.be/xxxx)   -> video block (provider detected from URL)
-//   ::video[Video title]()                        -> no URL yet: renders nothing (a placeholder for authors only)
+//   ::video[Video title]()                        -> no URL yet: empty video block, shown as "Video coming soon"
 //
 //   ::interactive[git-branch-graph]                                 -> interactive block (animation slug)
 //   ::interactive[git-branch-graph]{"width":"wide","props":{"start":"branched"}}
@@ -89,8 +89,8 @@ export function loadArticle(dir: string, file: string): Block[] {
     if (video) {
       flush();
       const [, title, url] = video;
-      // No URL yet: render nothing. Courses are articles + labs + quizzes; never advertise a video that doesn't exist.
-      if (url.trim()) blocks.push({ type: "video", data: { provider: videoProvider(url), url: url.trim(), title } });
+      // No URL yet: an empty video block. Learners see "Video coming soon"; paste the URL into it in Studio.
+      blocks.push({ type: "video", data: { provider: url.trim() ? videoProvider(url) : "youtube", url: url.trim(), title } });
       continue;
     }
 

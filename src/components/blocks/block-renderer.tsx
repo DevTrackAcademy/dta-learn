@@ -1,4 +1,4 @@
-import { AlertTriangle, Download, FileText, Info, Lightbulb, OctagonAlert } from "lucide-react";
+import { AlertTriangle, Clapperboard, Download, FileText, Info, Lightbulb, OctagonAlert } from "lucide-react";
 import { Markdown } from "@/components/markdown";
 import { InteractiveBlock } from "@/components/interactives/interactive-block";
 import type { Block } from "@/lib/blocks/schema";
@@ -77,6 +77,18 @@ export function BlockView({ block, itemId }: { block: Block; itemId: string }) {
       );
 
     case "video": {
+      if (!block.data.url) {
+        return (
+          <figure className="grid aspect-video place-items-center rounded-2xl border-4 border-ink bg-ink p-6 text-center text-paper shadow-brut-sm">
+            <div className="space-y-3">
+              <span className="inline-flex items-center gap-2 rounded-full border-[3px] border-paper/80 bg-yellow px-3 py-1 font-display text-sm font-bold text-ink">
+                <Clapperboard className="size-4" /> Video coming soon
+              </span>
+              {block.data.title && <figcaption className="font-display text-lg font-bold md:text-xl">{block.data.title}</figcaption>}
+            </div>
+          </figure>
+        );
+      }
       if (block.data.provider === "file") {
         return (
           <video controls preload="metadata" src={block.data.url} className="aspect-video w-full rounded-2xl border-4 border-ink bg-ink shadow-brut-sm">

@@ -346,7 +346,7 @@ function PreviewBlock({ block }: { block: Block }) {
       // eslint-disable-next-line @next/next/no-img-element
       return block.data.url ? <img src={block.data.url} alt={block.data.alt} className="rounded-2xl border-4 border-ink" /> : null;
     case "video":
-      return <p className="rounded-xl border-[3px] border-ink bg-ink p-6 text-center font-mono text-sm text-paper">▶ {block.data.title || block.data.url || "Video"}</p>;
+      return <p className="rounded-xl border-[3px] border-ink bg-ink p-6 text-center font-mono text-sm text-paper">▶ {block.data.title || block.data.url || "Video"}{!block.data.url && " · coming soon (no URL yet)"}</p>;
     case "file":
       return <p className="rounded-xl border-[3px] border-ink p-4 font-semibold">⬇ {block.data.name || "File"}</p>;
     case "interactive":
