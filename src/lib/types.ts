@@ -255,13 +255,15 @@ export interface Entitlement {
   user_id: string;
   scope_type: "course" | "catalog";
   course_id: string | null;
-  source: "free" | "purchase" | "subscription" | "admin_grant" | "coupon_grant" | "org_seat";
+  source: "free" | "purchase" | "subscription" | "admin_grant" | "coupon_grant" | "org_seat" | "student_verification";
   starts_at: string;
   ends_at: string | null;
   status: "active" | "revoked" | "expired";
   note: string | null;
   order_id: string | null;
   subscription_id: string | null;
+  student_request_id: string | null;
+  promotion_id: string | null;
   created_at: string;
 }
 
@@ -332,4 +334,47 @@ export interface AiMessage {
   role: "user" | "assistant";
   content: string;
   created_at: string;
+}
+
+export interface Promotion {
+  id: string;
+  name: string;
+  /** Lowercase, without "@"; matches the domain and its subdomains. */
+  email_domains: string[];
+  starts_at: string;
+  ends_at: string;
+  active: boolean;
+  /** Set (with unit): access lasts this long from each student's claim; the window is the claim window. */
+  access_period_value: number | null;
+  access_period_unit: "days" | "weeks" | "months" | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type StudentRequestStatus = "pending" | "approved" | "rejected" | "revoked";
+
+export interface StudentVerificationRequest {
+  id: string;
+  user_id: string;
+  full_name: string;
+  college_email: string;
+  college_name: string;
+  college_address: string;
+  college_id: string;
+  phone: string;
+  status: StudentRequestStatus;
+  granted_course_ids: string[];
+  /** Fixed mode: the free access ends here. */
+  access_ends_at: string | null;
+  /** Period mode: each course is free for this long from when the student claims it… */
+  access_period_value: number | null;
+  access_period_unit: "days" | "weeks" | "months" | null;
+  /** …and they can claim until this time. */
+  claim_deadline: string | null;
+  review_note: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+  updated_at: string;
 }

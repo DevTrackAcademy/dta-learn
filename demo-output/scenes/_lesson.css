@@ -1,0 +1,14 @@
+/* The lesson player frame shared by the article / video / session / lab scenes. */
+.app { left: 120px; top: 250px; width: 1680px; height: 770px; display: grid; grid-template-columns: 340px 1fr; grid-template-rows: 52px 1fr; }
+.app .bar { grid-column: 1 / -1; }
+.side { border-right: 4px solid var(--ink); background: var(--paper); padding: 22px 18px; overflow: hidden; }
+.side h4 { font: 700 13px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: rgba(27,31,59,.55); margin: 4px 6px 12px; }
+.item { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 12px; font: 500 16px/1.25 var(--body); border: 3px solid transparent; margin-bottom: 4px; }
+.item .ic { width: 30px; height: 30px; border-radius: 9px; border: 2.5px solid var(--ink); display: grid; place-items: center; font-size: 14px; flex: none; }
+.item.done .ic { background: var(--mint); }
+.item.now { background: var(--pure); border-color: var(--ink); box-shadow: 4px 4px 0 var(--ink); font-weight: 700; }
+.ic.a { background: var(--pure); } .ic.v { background: var(--yellow); } .ic.s { background: var(--sky); } .ic.l { background: var(--orange); color: #fff; } .ic.q { background: var(--coral); color: #fff; }
+.main { position: relative; overflow: hidden; background: var(--pure); }
+.crumb { font: 700 14px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: rgba(27,31,59,.55); }
+.progress { height: 10px; border: 2.5px solid var(--ink); border-radius: 99px; overflow: hidden; background: var(--sunk); width: 220px; }
+.progress i { display: block; height: 100%; background: var(--mint); width: 0; transition: width 1s var(--spring); }

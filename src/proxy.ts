@@ -7,6 +7,16 @@ import { NextResponse, type NextRequest } from "next/server";
  * every page, route handler and server action — never only here.
  */
 export async function proxy(request: NextRequest) {
+  // Email links sent by the old template, built as "<Site URL>/&token_hash=…&type=…"
+  // when Supabase fell back to the Site URL: send them to the auth callback.
+  const legacy = request.nextUrl.pathname.match(/^\/+&(token_hash=.*)$/);
+  if (legacy) {
+    const target = request.nextUrl.clone();
+    target.pathname = "/auth/callback";
+    target.search = `?${legacy[1]}`;
+    return NextResponse.redirect(target);
+  }
+
   let response = NextResponse.next({ request });
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;

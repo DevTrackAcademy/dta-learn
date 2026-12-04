@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowUpRight, Award, Bot, CheckCircle2, Circle, Clock, Gift, Infinity as InfinityIcon, Lock, MessagesSquare, PlayCircle } from "lucide-react";
+import { ArrowUpRight, Award, Bot, CheckCircle2, Circle, Clock, Gift, GraduationCap, Infinity as InfinityIcon, Lock, MessagesSquare, PlayCircle } from "lucide-react";
 import { Alert, ButtonLink, Chip, Container, Eyebrow, Progress } from "@/components/ui";
 import { CourseCover } from "@/components/course/course-card";
 import { ItemIcon, KIND_META } from "@/components/course/item-icon";
 import { Markdown } from "@/components/markdown";
 import { CheckoutButton } from "@/components/billing/checkout-button";
 import { getViewer } from "@/lib/auth";
-import { getCourseAccess } from "@/lib/access";
+import { getCourseAccess, type PromoGrant } from "@/lib/access";
+import { getClaimOffers, type ClaimOffer } from "@/lib/claims";
+import { periodLabel } from "@/lib/promotions";
 import { getCourseOwnership, getSellablePlans, hadLapsedAccess, type CourseOwnership, type PlanInterval } from "@/lib/billing/service";
 import { serverEnv } from "@/lib/env";
 import { flattenOutline, getCourseBySlug, getOutline } from "@/lib/catalog";
@@ -18,9 +20,9 @@ import { getCourseProgress } from "@/lib/progress";
 import { createAdminClient } from "@/lib/supabase/server";
 import { formatDate, formatPrice, pluralize } from "@/lib/utils";
 import type { BillingPlan, Course, Item, RuntimeType } from "@/lib/types";
-import { enrollAction } from "./actions";
+import { claimAction, enrollAction } from "./actions";
 
-type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ error?: string; purchased?: string }> };
+type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ error?: string; purchased?: string; claimed?: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const course = await getCourseBySlug((await params).slug);
@@ -29,7 +31,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function CoursePage({ params, searchParams }: Props) {
   const { slug } = await params;
-  const { error, purchased } = await searchParams;
+  const { error, purchased, claimed } = await searchParams;
   const [viewer, course] = await Promise.all([getViewer(), getCourseBySlug(slug)]);
   if (!course) notFound();
 
@@ -68,10 +70,12 @@ export default async function CoursePage({ params, searchParams }: Props) {
 
   const paid = !course.is_free;
   const locked = paid && !access.hasAccess;
-  const [ownership, plans, lapsed] = await Promise.all([
+  const [ownership, plans, lapsed, claimOffers, claimedUntil] = await Promise.all([
     viewer && paid ? getCourseOwnership(viewer.user.id, course.id) : Promise.resolve(null),
     paid ? getSellablePlans() : Promise.resolve(null),
     viewer && locked && access.enrolled ? hadLapsedAccess(viewer.user.id, course.id) : Promise.resolve(false),
+    viewer && locked ? getClaimOffers(viewer, course.id) : Promise.resolve([] as ClaimOffer[]),
+    viewer && paid && access.entitled ? getClaimedUntil(viewer.user.id, course.id) : Promise.resolve(null),
   ]);
   const expired = locked && lapsed;
   const continueItem =
@@ -118,6 +122,12 @@ export default async function CoursePage({ params, searchParams }: Props) {
                   {ownership?.purchasedUntil ? `The course is yours until ${formatDate(ownership.purchasedUntil)}.` : "You now have full access."}
                 </Alert>
               )}
+              {error === "claim" && !access.hasAccess && (
+                <Alert tone="warning" title="Couldn't claim this course">The offer may have ended, or you've already used it for this course.</Alert>
+              )}
+              {claimed && claimedUntil && (
+                <Alert tone="success" title="Claimed 🎉">This course is free for you until {formatDate(claimedUntil, { dateStyle: "medium", timeStyle: "short" })}.</Alert>
+              )}
               {expired && (
                 <Alert tone="warning" title="Your access has ended">
                   Your progress is saved. Renew below to pick up where you left off.
@@ -146,11 +156,26 @@ export default async function CoursePage({ params, searchParams }: Props) {
                         </a>
                       </>
                     )}
-                    {ownership && <AccessNote ownership={ownership} course={course} />}
+                    {access.promo && !access.entitled ? (
+                      <PromoNote promo={access.promo} />
+                    ) : claimedUntil && !ownership?.purchasedUntil && !ownership?.viaSubscription ? (
+                      <p className="text-xs text-ink/60">Free for you until <strong>{formatDate(claimedUntil, { dateStyle: "medium", timeStyle: "short" })}</strong>.</p>
+                    ) : (
+                      ownership && <AccessNote ownership={ownership} course={course} />
+                    )}
                   </>
                 ) : (
                   <>
-                    <p className="font-display text-3xl font-extrabold">{course.is_free ? "Free" : formatPrice(course.price_paise)}</p>
+                    {access.promo && !access.entitled ? (
+                      <>
+                        <p className="flex items-baseline gap-3 font-display text-3xl font-extrabold">
+                          Free <s className="text-lg text-ink/50">{formatPrice(course.price_paise)}</s>
+                        </p>
+                        <PromoNote promo={access.promo} />
+                      </>
+                    ) : (
+                      <p className="font-display text-3xl font-extrabold">{course.is_free ? "Free" : formatPrice(course.price_paise)}</p>
+                    )}
                     {!viewer ? (
                       <ButtonLink href={`/login?next=${encodeURIComponent(`/courses/${course.slug}`)}`} size="lg" className="w-full">
                         Sign in to enroll
@@ -167,6 +192,7 @@ export default async function CoursePage({ params, searchParams }: Props) {
                 )
               ) : (
                 <>
+                  {claimOffers[0] && <ClaimCard offer={claimOffers[0]} courseId={course.id} />}
                   {progress && (
                     <>
                       <ProgressBlock percent={progress.percent} done={progress.completedCount} total={progress.total} />
@@ -196,6 +222,10 @@ export default async function CoursePage({ params, searchParams }: Props) {
                   <p className="text-xs text-ink/70">
                     <strong>The first {FREE_SECTIONS_PER_COURSE} sections are free</strong> for any signed-in learner: {freeSummary}. No card needed.
                   </p>
+                  <Link href="/student" className="flex items-center gap-2 rounded-2xl border-[3px] border-ink bg-mint/30 p-3 text-sm hover:bg-mint/50">
+                    <GraduationCap className="size-4 shrink-0" />
+                    <span><strong>Student?</strong> Verify with your college email to get selected courses free.</span>
+                  </Link>
                   {viewer ? (
                     <PurchaseOptions course={course} plans={plans} />
                   ) : (
@@ -364,6 +394,51 @@ function PurchaseOptions({ course, plans }: { course: Course; plans: Record<Plan
         </div>
       )}
     </div>
+  );
+}
+
+function ClaimCard({ offer, courseId }: { offer: ClaimOffer; courseId: string }) {
+  const length = periodLabel(offer.period);
+  return (
+    <form action={claimAction} className="space-y-3 rounded-2xl border-[3px] border-ink bg-mint/40 p-4">
+      <input type="hidden" name="courseId" value={courseId} />
+      <p className="flex items-start gap-2 text-sm">
+        <GraduationCap className="mt-0.5 size-4 shrink-0" />
+        <span>
+          <strong>{offer.label}</strong>: get this course free for <strong>{length}</strong>, starting when you claim it. Claim by {formatDate(offer.claimBy, { dateStyle: "medium" })}.
+        </span>
+      </p>
+      <button type="submit" className="btn btn-primary w-full">
+        <Gift className="size-4" /> Claim free for {length}
+      </button>
+    </form>
+  );
+}
+
+/** When a claimed (promotion / student) course stops being free. */
+async function getClaimedUntil(userId: string, courseId: string): Promise<string | null> {
+  const { data } = await createAdminClient()
+    .from("entitlements")
+    .select("ends_at")
+    .eq("user_id", userId)
+    .eq("course_id", courseId)
+    .eq("status", "active")
+    .in("source", ["promotion", "student_verification"])
+    .gt("ends_at", new Date().toISOString())
+    .order("ends_at", { ascending: false })
+    .limit(1)
+    .maybeSingle<{ ends_at: string }>();
+  return data?.ends_at ?? null;
+}
+
+function PromoNote({ promo }: { promo: PromoGrant }) {
+  return (
+    <p className="flex items-start gap-2 rounded-2xl border-[3px] border-ink bg-mint/40 p-3 text-sm">
+      <GraduationCap className="mt-0.5 size-4 shrink-0" />
+      <span>
+        <strong>{promo.name}</strong>: free for your college email until <strong>{formatDate(promo.endsAt, { dateStyle: "medium", timeStyle: "short" })}</strong>.
+      </span>
+    </p>
   );
 }
 

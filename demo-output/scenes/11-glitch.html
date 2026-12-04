@@ -1,0 +1,57 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="_shared.css">
+<style>
+  .stage { position: absolute; left: 120px; top: 250px; width: 1680px; height: 770px; }
+  .bg { position: absolute; inset: 0 560px 0 0; background: var(--ink); border: 4px solid var(--ink); border-radius: 24px; padding: 30px 34px; font: 500 22px/1.6 var(--mono); color: var(--paper); white-space: pre; box-shadow: 12px 12px 0 var(--ink); }
+  .bg .r { color: var(--coral); } .bg .p { color: var(--sky); }
+  .chat { position: absolute; right: 0; top: 0; bottom: 0; width: 600px; background: var(--pure); border: 4px solid var(--ink); border-radius: 24px; box-shadow: 12px 12px 0 var(--orange); display: grid; grid-template-rows: 150px 1fr 84px; overflow: hidden; transform: translateX(80px); opacity: 0; transition: all .7s var(--spring); }
+  .chat.on { transform: none; opacity: 1; }
+  .gh { display: flex; align-items: center; gap: 18px; padding: 0 26px; background: var(--sunk); border-bottom: 4px solid var(--ink); }
+  .bot { width: 128px; height: 128px; background: url("../assets/tv-reactions.webp") 0 0 / 300% 300% no-repeat; flex: none; }
+  .gh h3 { font: 700 34px var(--display); }
+  .gh p { font: 600 16px var(--mono); color: rgba(27,31,59,.6); letter-spacing: .06em; }
+  .msgs { padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+  .m { max-width: 86%; border: 3px solid var(--ink); border-radius: 18px; padding: 14px 18px; font: 500 20px/1.45 var(--body); opacity: 0; transform: translateY(14px); transition: all .45s var(--spring); }
+  .m.on { opacity: 1; transform: none; }
+  .me { align-self: flex-end; background: var(--sky); border-bottom-right-radius: 4px; }
+  .it { align-self: flex-start; background: var(--paper); border-bottom-left-radius: 4px; box-shadow: 4px 4px 0 var(--ink); }
+  .it code { font: 600 17px var(--mono); background: var(--sunk); padding: 1px 6px; border-radius: 5px; }
+  .typing { display: inline-flex; gap: 6px; } .typing i { width: 10px; height: 10px; border-radius: 50%; background: var(--ink); animation: bob 1s infinite; } .typing i:nth-child(2) { animation-delay: .15s; } .typing i:nth-child(3) { animation-delay: .3s; }
+  @keyframes bob { 50% { transform: translateY(-6px); } }
+  .inp { border-top: 4px solid var(--ink); display: flex; align-items: center; padding: 0 22px; font: 500 19px var(--body); color: rgba(27,31,59,.45); }
+</style></head>
+<body>
+  <div class="head">
+    <div><div class="step rise" id="step"><b>?!</b> Stuck?</div>
+    <div class="title rise" id="title">Ask Glitch, <span class="mark">your AI tutor.</span></div></div>
+  </div>
+
+  <div class="stage">
+    <div class="bg pop" id="bg"><span class="p">user@sandbox</span>:~/website$ git merge feature/contact-page
+Auto-merging README.md
+<span class="r">CONFLICT (content): Merge conflict in README.md</span>
+<span class="r">Automatic merge failed; fix conflicts and then commit.</span>
+<span class="p">user@sandbox</span>:~/website$ ▍</div>
+    <div class="chat" id="chat">
+      <div class="gh"><div class="bot" id="bot"></div><div><h3>Glitch</h3><p>AI TUTOR · KNOWS THIS LAB</p></div></div>
+      <div class="msgs">
+        <div class="m me" id="m1">My merge says CONFLICT. What now? 😬</div>
+        <div class="m it" id="m2"><span class="typing"><i></i><i></i><i></i></span></div>
+      </div>
+      <div class="inp">Ask about this step…</div>
+    </div>
+  </div>
+<script src="_shared.js"></script>
+<script>
+  const bot = S.$("#bot");
+  const face = (n) => { bot.style.backgroundPosition = `${(n % 3) * 50}% ${Math.floor(n / 3) * 50}%`; };
+  S.at(0.05, () => S.on("#step"))
+   .at(0.2, () => S.on("#title"))
+   .at(0.3, () => S.on("#bg"))
+   .at(0.8, () => { S.on("#chat"); face(0); })
+   .at(1.3, () => S.on("#m1"))
+   .at(1.6, () => { face(3); S.on("#m2"); })
+   .at(2.5, () => { face(4); S.$("#m2").innerHTML = `No panic, both branches changed <code>README.md</code>. Open it and look for the <code>&lt;&lt;&lt;&lt;&lt;&lt;&lt;</code> markers. Which lines do you want to keep?`; })
+   .end(5.4);
+</script>
+</body></html>

@@ -21,6 +21,7 @@ import { slugify } from "@/lib/utils";
 import { razorpay } from "@/lib/billing/razorpay";
 import { serverEnv } from "@/lib/env";
 import { getSessionsSettings, saveAppSetting } from "@/lib/settings";
+import { PERIOD_UNITS, parseDomainList } from "@/lib/promotions";
 import type { InteractiveVersion, ItemKind } from "@/lib/types";
 
 export type ActionResult<T = void> = { ok: true; data?: T } | { ok: false; error: string; errors?: string[] };
@@ -933,5 +934,211 @@ export async function updateAiTutorSettings(input: { enabled: boolean; dailyLimi
     await saveAppSetting("ai_tutor", clean, viewer.user.id);
     await audit({ actorId: viewer.user.id, action: "ai_tutor.settings", resourceType: "app_settings", resourceId: "ai_tutor", after: clean });
     revalidatePath("/studio/settings");
+  });
+}
+
+// ═══ Student promotions (admin) ═════════════════════════════════════════════
+const promotionInput = z.object({
+  id: z.guid().nullable(),
+  name: z.string().trim().min(1, "Give the promotion a name").max(120),
+  domains: z.string().max(20000),
+  courseIds: z.array(z.guid()).min(1, "Pick at least one course").max(500),
+  startsAt: z.iso.datetime({ offset: true }),
+  endsAt: z.iso.datetime({ offset: true }),
+  active: z.boolean(),
+  /** null = free until endsAt; otherwise free for this long from each student's claim. */
+  accessPeriod: z.object({ value: z.number().int().min(1).max(1000), unit: z.enum(PERIOD_UNITS) }).nullable(),
+});
+export type PromotionInput = z.input<typeof promotionInput>;
+
+function revalidatePromotions() {
+  revalidatePath("/studio/promotions");
+  revalidatePath("/courses", "layout");
+}
+
+export async function savePromotion(input: PromotionInput): Promise<ActionResult<{ id: string }>> {
+  return guard(async () => {
+    const viewer = await requireAdmin();
+    const clean = promotionInput.parse(input);
+    const { domains, invalid } = parseDomainList(clean.domains);
+    if (invalid.length) throw new StudioError(`Not an email domain: ${invalid.slice(0, 5).join(", ")}`);
+    if (!domains.length) throw new StudioError("Add at least one college email domain, e.g. @iitb.ac.in");
+    if (domains.length > 200) throw new StudioError("At most 200 domains per promotion");
+    if (new Date(clean.endsAt) <= new Date(clean.startsAt)) throw new StudioError("The end must be after the start");
+
+    const admin = createAdminClient();
+    const { count } = await admin.from("courses").select("id", { count: "exact", head: true }).in("id", clean.courseIds);
+    if (count !== clean.courseIds.length) throw new StudioError("One of the selected courses no longer exists");
+
+    const row = {
+      name: clean.name,
+      email_domains: domains,
+      starts_at: clean.startsAt,
+      ends_at: clean.endsAt,
+      active: clean.active,
+      access_period_value: clean.accessPeriod?.value ?? null,
+      access_period_unit: clean.accessPeriod?.unit ?? null,
+    };
+    let id = clean.id;
+    let before: unknown = null;
+    if (id) {
+      const { data: prev } = await admin.from("promotions").select("*").eq("id", id).maybeSingle();
+      if (!prev) throw new StudioError("Promotion not found");
+      before = prev;
+      const { error } = await admin.from("promotions").update(row).eq("id", id);
+      if (error) throw new StudioError(error.message);
+      const { error: delError } = await admin.from("promotion_courses").delete().eq("promotion_id", id).not("course_id", "in", `(${clean.courseIds.join(",")})`);
+      if (delError) throw new StudioError(delError.message);
+    } else {
+      const { data, error } = await admin.from("promotions").insert({ ...row, created_by: viewer.user.id }).select("id").single<{ id: string }>();
+      if (error || !data) throw new StudioError(error?.message ?? "Could not create the promotion");
+      id = data.id;
+    }
+    const { error: linkError } = await admin
+      .from("promotion_courses")
+      .upsert(clean.courseIds.map((course_id) => ({ promotion_id: id, course_id })), { onConflict: "promotion_id,course_id", ignoreDuplicates: true });
+    if (linkError) throw new StudioError(linkError.message);
+
+    await audit({ actorId: viewer.user.id, action: clean.id ? "promotion.update" : "promotion.create", resourceType: "promotion", resourceId: id, before, after: { ...row, course_ids: clean.courseIds } });
+    revalidatePromotions();
+    return { id: id! };
+  });
+}
+
+export async function setPromotionActive(promotionId: string, active: boolean): Promise<ActionResult> {
+  return guard(async () => {
+    const viewer = await requireAdmin();
+    const id = z.guid().parse(promotionId);
+    const { error } = await createAdminClient().from("promotions").update({ active: z.boolean().parse(active) }).eq("id", id);
+    if (error) throw new StudioError(error.message);
+    await audit({ actorId: viewer.user.id, action: active ? "promotion.resume" : "promotion.pause", resourceType: "promotion", resourceId: id });
+    revalidatePromotions();
+  });
+}
+
+export async function deletePromotion(promotionId: string): Promise<ActionResult> {
+  return guard(async () => {
+    const viewer = await requireAdmin();
+    const id = z.guid().parse(promotionId);
+    const admin = createAdminClient();
+    const { data: before } = await admin.from("promotions").select("*").eq("id", id).maybeSingle();
+    const { error } = await admin.from("promotions").delete().eq("id", id);
+    if (error) throw new StudioError(error.message);
+    await audit({ actorId: viewer.user.id, action: "promotion.delete", resourceType: "promotion", resourceId: id, before });
+    revalidatePromotions();
+  });
+}
+
+// ═══ Student verification requests (admin) ══════════════════════════════════
+const approveInput = z.object({
+  requestId: z.guid(),
+  courseIds: z.array(z.guid()).min(1, "Pick at least one course").max(500),
+  /** Fixed mode: access ends here. Period mode: the student can claim until here. */
+  endsAt: z.iso.datetime({ offset: true }),
+  /** null = fixed end date (courses unlock now); otherwise free for this long from each claim. */
+  accessPeriod: z.object({ value: z.number().int().min(1).max(1000), unit: z.enum(PERIOD_UNITS) }).nullable(),
+  note: z.string().trim().max(500),
+});
+
+export async function approveStudentRequest(input: z.input<typeof approveInput>): Promise<ActionResult> {
+  return guard(async () => {
+    const viewer = await requireAdmin();
+    const clean = approveInput.parse(input);
+    const endsAt = new Date(clean.endsAt);
+    if (endsAt.getTime() <= Date.now()) throw new StudioError(clean.accessPeriod ? "The claim deadline must be in the future" : "The free period must end in the future");
+    const period = clean.accessPeriod;
+    const admin = createAdminClient();
+    const { count } = await admin.from("courses").select("id", { count: "exact", head: true }).in("id", clean.courseIds);
+    if (count !== clean.courseIds.length) throw new StudioError("One of the selected courses no longer exists");
+
+    // Claim the request first so two admins can't approve it twice.
+    const { data: request, error } = await admin
+      .from("student_verification_requests")
+      .update({
+        status: "approved",
+        granted_course_ids: clean.courseIds,
+        access_ends_at: period ? null : endsAt.toISOString(),
+        access_period_value: period?.value ?? null,
+        access_period_unit: period?.unit ?? null,
+        claim_deadline: period ? endsAt.toISOString() : null,
+        review_note: clean.note || null,
+        reviewed_by: viewer.user.id,
+        reviewed_at: new Date().toISOString(),
+      })
+      .eq("id", clean.requestId)
+      .eq("status", "pending")
+      .select("id, user_id, college_name")
+      .maybeSingle<{ id: string; user_id: string; college_name: string }>();
+    if (error) throw new StudioError(error.message);
+    if (!request) throw new StudioError("This request was already reviewed");
+
+    // Period mode: nothing is granted yet; the student claims each course (src/lib/claims.ts).
+    const rows = (period ? [] : clean.courseIds).map((course_id) => ({
+      user_id: request.user_id,
+      scope_type: "course",
+      course_id,
+      source: "student_verification",
+      ends_at: endsAt.toISOString(),
+      note: `Student verification · ${request.college_name}`.slice(0, 200),
+      granted_by: viewer.user.id,
+      student_request_id: request.id,
+    }));
+    const { error: grantError } = rows.length ? await admin.from("entitlements").insert(rows) : { error: null };
+    if (grantError) {
+      await admin.from("student_verification_requests").update({ status: "pending", reviewed_by: null, reviewed_at: null }).eq("id", request.id);
+      throw new StudioError(grantError.message);
+    }
+    if (!period) for (const courseId of clean.courseIds) await enroll(request.user_id, courseId, "student_verification");
+
+    // Remember the choice as the default for the next approval.
+    const days = Math.max(1, Math.round((endsAt.getTime() - Date.now()) / 86_400_000));
+    await saveAppSetting("student_verification", { courseIds: clean.courseIds, days, period }, viewer.user.id);
+    await audit({ actorId: viewer.user.id, action: "student_request.approve", resourceType: "student_request", resourceId: request.id, after: { course_ids: clean.courseIds, ends_at: endsAt.toISOString(), period } });
+    revalidatePath("/studio/student-requests");
+    revalidatePath("/studio/learners");
+    revalidatePath("/student");
+  });
+}
+
+export async function rejectStudentRequest(requestId: string, note: string): Promise<ActionResult> {
+  return guard(async () => {
+    const viewer = await requireAdmin();
+    const id = z.guid().parse(requestId);
+    const reason = z.string().trim().min(1, "Tell the student why, so they can fix it").max(500).parse(note);
+    const { data, error } = await createAdminClient()
+      .from("student_verification_requests")
+      .update({ status: "rejected", review_note: reason, reviewed_by: viewer.user.id, reviewed_at: new Date().toISOString() })
+      .eq("id", id)
+      .eq("status", "pending")
+      .select("id")
+      .maybeSingle();
+    if (error) throw new StudioError(error.message);
+    if (!data) throw new StudioError("This request was already reviewed");
+    await audit({ actorId: viewer.user.id, action: "student_request.reject", resourceType: "student_request", resourceId: id, after: { note: reason } });
+    revalidatePath("/studio/student-requests");
+    revalidatePath("/student");
+  });
+}
+
+export async function revokeStudentRequest(requestId: string): Promise<ActionResult> {
+  return guard(async () => {
+    const viewer = await requireAdmin();
+    const id = z.guid().parse(requestId);
+    const admin = createAdminClient();
+    const { data, error } = await admin
+      .from("student_verification_requests")
+      .update({ status: "revoked", reviewed_by: viewer.user.id, reviewed_at: new Date().toISOString() })
+      .eq("id", id)
+      .eq("status", "approved")
+      .select("id")
+      .maybeSingle();
+    if (error) throw new StudioError(error.message);
+    if (!data) throw new StudioError("Only approved requests can be revoked");
+    const { error: revokeError } = await admin.from("entitlements").update({ status: "revoked" }).eq("student_request_id", id).eq("status", "active");
+    if (revokeError) throw new StudioError(revokeError.message);
+    await audit({ actorId: viewer.user.id, action: "student_request.revoke", resourceType: "student_request", resourceId: id });
+    revalidatePath("/studio/student-requests");
+    revalidatePath("/studio/learners");
+    revalidatePath("/student");
   });
 }

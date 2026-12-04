@@ -1,0 +1,23 @@
+{
+  "title": "DevTrackAcademy Learn — platform trailer",
+  "resolution": [1920, 1080],
+  "fps": 30,
+  "transition": 0.4,
+  "voice": "Microsoft David Desktop",
+  "edgeVoice": "en-US-AndrewMultilingualNeural",
+  "scenes": [
+    { "id": "01-hook",          "kind": "html", "duration": 4.0, "narration": "Watching isn't learning." },
+    { "id": "02-brand",         "kind": "html", "duration": 4.2, "narration": "DevTrack Academy Learn. Learn to code by doing it." },
+    { "id": "03-browse",        "kind": "live", "duration": 9.6, "narration": "Pick a course. Every one mixes articles, videos, animations, labs and quizzes." },
+    { "id": "04-article",       "kind": "html", "duration": 6.6, "narration": "Read short articles, with real code you'll actually use." },
+    { "id": "05-video",         "kind": "html", "duration": 6.0, "narration": "Watch quick videos, right inside the lesson." },
+    { "id": "06-session",       "kind": "html", "duration": 8.6, "narration": "Then press play. Follow a request hop by hop, and see where the time goes." },
+    { "id": "07-montage",       "kind": "html", "duration": 8.8, "narration": "Add a node. Crash a server. Branch and merge. Every idea is something you can touch." },
+    { "id": "08-terminal-lab",  "kind": "html", "duration": 8.4, "narration": "Build it in a real Linux terminal that runs in your browser. Every step is checked for you." },
+    { "id": "09-coding-lab",    "kind": "html", "duration": 7.4, "narration": "Write code in Python, Java, Go and more. Hidden tests grade it on the server." },
+    { "id": "10-web-lab",       "kind": "html", "duration": 5.4, "narration": "Build web pages with a live preview." },
+    { "id": "11-glitch",        "kind": "html", "duration": 5.4, "narration": "Stuck? Glitch, your AI tutor, nudges you forward." },
+    { "id": "12-quiz-cert",     "kind": "html", "duration": 6.0, "narration": "Pass the quizzes, and earn a certificate anyone can verify." },
+    { "id": "13-cta",           "kind": "html", "duration": 6.2, "narration": "Stop watching. Start doing. Start free today." }
+  ]
+}

@@ -1,0 +1,82 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="_shared.css"><link rel="stylesheet" href="_lesson.css">
+<style>
+  .wrap { position: absolute; inset: 0; padding: 40px 56px; display: grid; grid-template-columns: 1fr 330px; gap: 36px; }
+  .player { position: relative; border: 4px solid var(--ink); border-radius: 22px; overflow: hidden; background: var(--ink); box-shadow: 8px 8px 0 var(--ink); height: 600px; }
+  .screen { position: absolute; inset: 0 0 72px; background: #232849; overflow: hidden; }
+  .poster { position: absolute; inset: 0; display: grid; place-items: center; transition: opacity .4s; }
+  .play { width: 120px; height: 120px; border-radius: 50%; background: var(--orange); border: 5px solid var(--paper); display: grid; place-items: center; box-shadow: 6px 6px 0 #000; }
+  .play svg { margin-left: 10px; }
+  .scene { position: absolute; inset: 0; opacity: 0; transition: opacity .4s; }
+  .node { position: absolute; top: 170px; width: 190px; height: 150px; border-radius: 20px; border: 4px solid var(--paper); display: grid; place-items: center; text-align: center; font: 700 22px/1.2 var(--display); color: var(--ink); }
+  .phone { left: 80px; background: var(--sky); } .srv { right: 80px; background: var(--mint); }
+  .wire { position: absolute; left: 280px; right: 280px; top: 243px; height: 4px; background: rgba(255,248,240,.35); }
+  .pkt { position: absolute; top: 222px; left: 290px; padding: 8px 14px; border-radius: 10px; background: var(--yellow); font: 700 16px var(--mono); color: var(--ink); border: 3px solid var(--ink); opacity: 0; }
+  .x { position: absolute; left: 50%; top: 190px; font: 700 80px var(--display); color: var(--coral); transform: translateX(-50%) scale(0); transition: transform .4s var(--spring); }
+  .db { position: absolute; right: 80px; top: 345px; font: 600 17px var(--mono); color: var(--paper); width: 190px; text-align: center; }
+  .cc { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); background: rgba(0,0,0,.72); color: #fff; font: 600 24px var(--body); padding: 8px 18px; border-radius: 10px; white-space: nowrap; opacity: 0; transition: opacity .3s; }
+  .ctl { position: absolute; left: 0; right: 0; bottom: 0; height: 72px; background: var(--ink); display: flex; align-items: center; gap: 20px; padding: 0 24px; color: var(--paper); font: 600 17px var(--mono); }
+  .track { flex: 1; height: 10px; background: rgba(255,248,240,.2); border-radius: 99px; position: relative; }
+  .track i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--orange); border-radius: 99px; }
+  .track b { position: absolute; top: -4px; width: 4px; height: 18px; background: var(--yellow); border-radius: 2px; }
+  .chap h4 { font: 700 14px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: rgba(27,31,59,.55); margin-bottom: 14px; }
+  .ch { display: flex; gap: 14px; align-items: center; padding: 14px; border: 3px solid var(--ink); border-radius: 14px; margin-bottom: 12px; font: 600 18px var(--body); background: var(--pure); }
+  .ch span { font: 700 15px var(--mono); background: var(--sunk); padding: 4px 8px; border-radius: 8px; }
+  .ch.now { background: var(--yellow); box-shadow: 4px 4px 0 var(--ink); }
+  .vt { font: 700 30px var(--display); margin-top: 22px; }
+</style></head>
+<body>
+  <div class="head">
+    <div><div class="step rise" id="step"><b>03</b> Watch</div>
+    <div class="title rise" id="title">Videos built <span class="mark yellow">into the lesson.</span></div></div>
+  </div>
+
+  <div class="win app pop" id="app" style="grid-template-columns: 1fr">
+    <div class="bar"><span class="dot" style="background:var(--coral)"></span><span class="dot" style="background:var(--yellow)"></span><span class="dot" style="background:var(--mint)"></span>&nbsp; IDEMPOTENCY IN 90 SECONDS · VIDEO</div>
+    <main class="main"><div class="wrap">
+      <div>
+        <div class="player">
+          <div class="screen">
+            <div class="scene" id="vid">
+              <div class="node phone">📱<br>Checkout</div>
+              <div class="wire"></div>
+              <div class="node srv">🖥<br>orders API</div>
+              <div class="pkt" id="pkt">POST /v1/orders</div>
+              <div class="x" id="x">✕</div>
+              <div class="db" id="db">orders: 0</div>
+              <div class="cc" id="cc"></div>
+            </div>
+            <div class="poster" id="poster"><div class="play" id="play"><svg width="46" height="52" viewBox="0 0 46 52"><path d="M0 0 L46 26 L0 52Z" fill="#fff"/></svg></div></div>
+          </div>
+          <div class="ctl"><span id="pp">▶</span><span id="tc">0:00</span><div class="track"><i id="bar"></i><b style="left:33%"></b><b style="left:66%"></b></div><span>1:30</span><span>CC</span><span>1x</span></div>
+        </div>
+        <div class="vt">Idempotency in 90 seconds</div>
+      </div>
+      <div class="chap"><h4>Chapters</h4>
+        <div class="ch now" id="c1"><span>0:00</span>The double charge</div>
+        <div class="ch" id="c2"><span>0:30</span>Retry with a key</div>
+        <div class="ch" id="c3"><span>1:00</span>Store the first result</div>
+        <h4 style="margin-top:26px">Then try it</h4>
+        <div class="ch"><span>⌨</span>Lab: build it yourself</div>
+      </div>
+    </div></main>
+  </div>
+<script src="_shared.js"></script>
+<script>
+  const pkt = S.$("#pkt"), cc = S.$("#cc");
+  const send = (ms) => pkt.animate([{ opacity: 1, transform: "translateX(0)" }, { opacity: 1, transform: "translateX(330px)" }], { duration: ms, easing: "cubic-bezier(0.16,1,0.3,1)", fill: "forwards" });
+  const say = (t) => { cc.textContent = t; cc.style.opacity = 1; };
+  let t0;
+  const tick = () => { const s = (performance.now() - t0) / 1000; S.$("#bar").style.width = Math.min(100, s * 9) + "%"; S.$("#tc").textContent = "0:" + String(Math.floor(s * 7)).padStart(2, "0"); if (s < 8) requestAnimationFrame(tick); };
+  S.at(0.05, () => S.on("#step"))
+   .at(0.2, () => S.on("#title"))
+   .at(0.35, () => S.on("#app"))
+   .at(0.6, () => S.cursor.show(960, 1100))
+   .at(0.7, () => S.cursor.click(S.$("#play"), { ms: 700 }))
+   .at(1.45, () => { S.$("#poster").style.opacity = 0; S.$("#vid").style.opacity = 1; S.$("#pp").textContent = "❚❚"; t0 = performance.now(); tick(); S.cursor.move(1500, 1000, 600); say("Your phone sends the order…"); send(700); })
+   .at(2.2, () => { S.$("#db").textContent = "orders: 1"; S.$("#x").style.transform = "translateX(-50%) scale(1)"; say("…but the reply is lost."); })
+   .at(3.1, () => { S.$("#x").style.transform = "translateX(-50%) scale(0)"; S.$("#c1").classList.remove("now"); S.$("#c2").classList.add("now"); pkt.textContent = "POST + Idempotency-Key"; say("Retry with the same key…"); send(700); })
+   .at(4.0, () => { S.$("#c2").classList.remove("now"); S.$("#c3").classList.add("now"); S.$("#db").textContent = "orders: 1 ✓ same order"; say("…and you're charged once."); })
+   .end(6.0);
+</script>
+</body></html>

@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookMarked, FlaskConical, Gauge, Image as ImageIcon, Settings, Sparkles, Users } from "lucide-react";
+import { BadgeCheck, BookMarked, FlaskConical, Gauge, GraduationCap, Image as ImageIcon, Settings, Sparkles, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export function StudioNav({ isAdmin }: { isAdmin: boolean }) {
+export function StudioNav({ isAdmin, pendingStudentRequests = 0 }: { isAdmin: boolean; pendingStudentRequests?: number }) {
   const pathname = usePathname();
   const links = [
     { href: "/studio", label: "Overview", icon: Gauge, exact: true },
@@ -16,6 +16,8 @@ export function StudioNav({ isAdmin }: { isAdmin: boolean }) {
     ...(isAdmin
       ? [
           { href: "/studio/learners", label: "Learners", icon: Users },
+          { href: "/studio/promotions", label: "Promotions", icon: GraduationCap },
+          { href: "/studio/student-requests", label: "Student requests", icon: BadgeCheck, badge: pendingStudentRequests },
           { href: "/studio/settings", label: "Settings", icon: Settings },
         ]
       : []),
@@ -36,6 +38,7 @@ export function StudioNav({ isAdmin }: { isAdmin: boolean }) {
             )}
           >
             <l.icon className="size-4" /> {l.label}
+            {"badge" in l && l.badge ? <span className="ml-auto rounded-full border-2 border-ink bg-yellow px-1.5 font-mono text-[10px] text-ink">{l.badge}</span> : null}
           </Link>
         );
       })}

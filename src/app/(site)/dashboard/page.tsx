@@ -75,7 +75,7 @@ export default async function DashboardPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <Link href={`/courses/${c.course.slug}`} className="font-display text-lg font-bold hover:underline">{c.course.title}</Link>
                         {c.enrollment.completed_at && <Chip tone="mint">Completed</Chip>}
-                        <Chip tone="sunk">{c.enrollment.source === "free" ? "Free" : c.enrollment.source}</Chip>
+                        <Chip tone="sunk">{SOURCE_LABEL[c.enrollment.source] ?? c.enrollment.source}</Chip>
                       </div>
                       <Progress value={c.percent} />
                       <p className="text-sm text-ink/65">
@@ -196,3 +196,13 @@ export default async function DashboardPage() {
     </Container>
   );
 }
+
+const SOURCE_LABEL: Record<string, string> = {
+  free: "Free",
+  free_sections: "Free sections",
+  entitlement: "Purchased",
+  promotion: "College promotion",
+  student_verification: "Verified student",
+  admin_grant: "Granted",
+  staff: "Staff",
+};

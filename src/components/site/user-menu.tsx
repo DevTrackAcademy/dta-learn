@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, CreditCard, LayoutDashboard, LogOut, PenTool, UserRound } from "lucide-react";
+import { ChevronDown, CreditCard, GraduationCap, LayoutDashboard, LogOut, PenTool, UserRound } from "lucide-react";
 import type { Role } from "@/lib/types";
 
 export function Avatar({ name, url, size = 36 }: { name: string; url?: string | null; size?: number }) {
@@ -68,6 +68,9 @@ export function UserMenu({ name, email, avatarUrl, role }: { name: string; email
           </MenuLink>
           <MenuLink href="/billing" icon={<CreditCard className="size-4" />} onClick={() => setOpen(false)}>
             Billing
+          </MenuLink>
+          <MenuLink href="/student" icon={<GraduationCap className="size-4" />} onClick={() => setOpen(false)}>
+            Student access
           </MenuLink>
           {role !== "student" && (
             <MenuLink href="/studio" icon={<PenTool className="size-4" />} onClick={() => setOpen(false)}>

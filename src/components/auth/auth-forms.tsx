@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
-import { Loader2 } from "lucide-react";
+import { useState, type ComponentProps, type FormEvent } from "react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Alert, Field, Input } from "@/components/ui";
 import { publicEnv } from "@/lib/env";
@@ -48,6 +48,35 @@ function OAuthButtons({ next }: { next: string }) {
   );
 }
 
+/** Password field with a show / hide toggle. */
+function PasswordInput({ id, ...props }: Omit<ComponentProps<typeof Input>, "type">) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className="relative">
+      <Input id={id} type={visible ? "text" : "password"} className="pr-12" {...props} />
+      <button
+        type="button"
+        onClick={() => setVisible((v) => !v)}
+        aria-label={visible ? "Hide password" : "Show password"}
+        aria-pressed={visible}
+        aria-controls={id}
+        className="absolute inset-y-0 right-0 grid w-12 place-items-center rounded-r-xl text-ink/60 hover:text-ink"
+      >
+        {visible ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
+      </button>
+    </div>
+  );
+}
+
+const MIN_PASSWORD = 8;
+
+/** Client-side checks shared by sign-up and password reset. */
+function passwordProblem(password: string, confirm: string): string | null {
+  if (password.length < MIN_PASSWORD) return `Use at least ${MIN_PASSWORD} characters for your password.`;
+  if (password !== confirm) return "The two passwords don't match.";
+  return null;
+}
+
 export function LoginForm({ next, initialError }: { next: string; initialError?: string }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -61,7 +90,13 @@ export function LoginForm({ next, initialError }: { next: string; initialError?:
     setError(null);
     const { error } = await createClient().auth.signInWithPassword({ email, password });
     if (error) {
-      setError(error.message === "Invalid login credentials" ? "That email and password don't match." : error.message);
+      setError(
+        error.message === "Invalid login credentials"
+          ? "That email and password don't match. Never set a password? Use “Forgot password?” to set one."
+          : /email not confirmed/i.test(error.message)
+            ? "Verify your email first: open the link we sent when you signed up."
+            : error.message,
+      );
       setBusy(false);
       return;
     }
@@ -77,7 +112,7 @@ export function LoginForm({ next, initialError }: { next: string; initialError?:
           <Input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
         <Field label="Password" htmlFor="password">
-          <Input id="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+          <PasswordInput id="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
         {error && <Alert tone="danger">{error}</Alert>}
         <button type="submit" className="btn btn-primary btn-lg w-full" disabled={busy}>
@@ -92,46 +127,83 @@ export function LoginForm({ next, initialError }: { next: string; initialError?:
   );
 }
 
+/**
+ * Email sign-up: name, email and a password (typed twice). The first time,
+ * Supabase emails a verification link (supabase/templates/confirmation.html);
+ * that proves the address, which student promotions rely on. After that the
+ * learner signs in with email + password: no link or code.
+ */
 export function SignupForm({ next }: { next: string }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [sent, setSent] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const mismatch = confirm.length > 0 && password !== confirm;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (password.length < 8) {
-      setError("Use at least 8 characters for your password.");
+    const problem = passwordProblem(password, confirm);
+    if (problem) {
+      setError(problem);
       return;
     }
     setBusy(true);
     setError(null);
+    const address = email.trim();
     const { data, error } = await createClient().auth.signUp({
-      email,
+      email: address,
       password,
-      options: { emailRedirectTo: callbackUrl(next), data: { full_name: name } },
+      options: { emailRedirectTo: callbackUrl(next), data: { full_name: name.trim() } },
     });
     setBusy(false);
     if (error) {
-      setError(error.message);
+      setError(/rate limit|security purposes/i.test(error.message) ? "Too many emails just now. Wait a minute and try again." : error.message);
       return;
     }
     if (data.session) {
+      // Email confirmation is switched off in Supabase: signed in straight away.
       router.replace(next);
       router.refresh();
-    } else {
-      setSent(true);
+      return;
     }
+    // Supabase hides whether an address is taken: an existing account comes back with no identities.
+    if (data.user && data.user.identities?.length === 0) {
+      setError("An account with this email already exists. Sign in instead, or use “Forgot password?”.");
+      return;
+    }
+    setSentTo(address);
   }
 
-  if (sent) {
+  async function resend() {
+    if (!sentTo) return;
+    setBusy(true);
+    setNotice(null);
+    const { error } = await createClient().auth.resend({ type: "signup", email: sentTo, options: { emailRedirectTo: callbackUrl(next) } });
+    setBusy(false);
+    setNotice(error ? error.message : "Sent again. Check your inbox and spam folder.");
+  }
+
+  if (sentTo) {
     return (
-      <Alert tone="success" title="Check your inbox">
-        We sent a confirmation link to <strong>{email}</strong>. Open it to activate your account.
-      </Alert>
+      <div className="space-y-4">
+        <Alert tone="success" title="Check your inbox">
+          We sent a verification link to <strong>{sentTo}</strong>. Open it once to activate your account. After that, sign in with your email and password; no link needed.
+        </Alert>
+        {notice && <Alert tone="info">{notice}</Alert>}
+        <div className="flex justify-between text-sm">
+          <button type="button" className="font-semibold underline decoration-brand decoration-[3px] underline-offset-4" disabled={busy} onClick={resend}>
+            {busy ? "Sending…" : "Resend link"}
+          </button>
+          <button type="button" className="font-semibold underline decoration-brand decoration-[3px] underline-offset-4" onClick={() => setSentTo(null)}>
+            Use a different email
+          </button>
+        </div>
+      </div>
     );
   }
 
@@ -142,16 +214,20 @@ export function SignupForm({ next }: { next: string }) {
         <Field label="Full name" htmlFor="name" hint="Shown on your certificates.">
           <Input id="name" autoComplete="name" required value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <Field label="Email" htmlFor="email">
+        <Field label="Email" htmlFor="email" hint="Students: use your college email to unlock any free courses your college has.">
           <Input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
-        <Field label="Password" htmlFor="password" hint="At least 8 characters.">
-          <Input id="password" type="password" autoComplete="new-password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
+        <Field label="Password" htmlFor="password" hint={`At least ${MIN_PASSWORD} characters.`}>
+          <PasswordInput id="password" autoComplete="new-password" required minLength={MIN_PASSWORD} value={password} onChange={(e) => setPassword(e.target.value)} />
+        </Field>
+        <Field label="Confirm password" htmlFor="confirm-password" hint={mismatch ? <span className="font-semibold text-coral">The passwords don&apos;t match yet.</span> : undefined}>
+          <PasswordInput id="confirm-password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} aria-invalid={mismatch || undefined} />
         </Field>
         {error && <Alert tone="danger">{error}</Alert>}
         <button type="submit" className="btn btn-primary btn-lg w-full" disabled={busy}>
           {busy && <Loader2 className="size-4 animate-spin" />} Create account
         </button>
+        <p className="text-center text-xs text-ink/60">We&apos;ll email you a link to verify your address. You only do this once.</p>
       </form>
       <p className="text-center text-sm">
         Already have an account?{" "}
@@ -191,16 +267,19 @@ export function ForgotPasswordForm() {
   );
 }
 
-export function ResetPasswordForm() {
+export function ResetPasswordForm({ next = "/dashboard", submitLabel = "Update password", skippable = false }: { next?: string; submitLabel?: string; skippable?: boolean }) {
   const router = useRouter();
   const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const mismatch = confirm.length > 0 && password !== confirm;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (password.length < 8) {
-      setError("Use at least 8 characters.");
+    const problem = passwordProblem(password, confirm);
+    if (problem) {
+      setError(problem);
       return;
     }
     setBusy(true);
@@ -210,19 +289,28 @@ export function ResetPasswordForm() {
       setError(error.message);
       return;
     }
-    router.replace("/dashboard");
+    router.replace(next);
     router.refresh();
   }
 
   return (
     <form onSubmit={onSubmit} className="space-y-4">
-      <Field label="New password" htmlFor="password">
-        <Input id="password" type="password" autoComplete="new-password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
+      <Field label="New password" htmlFor="password" hint="At least 8 characters.">
+        <PasswordInput id="password" autoComplete="new-password" required minLength={MIN_PASSWORD} value={password} onChange={(e) => setPassword(e.target.value)} />
+      </Field>
+      <Field label="Confirm new password" htmlFor="confirm-password" hint={mismatch ? <span className="font-semibold text-coral">The passwords don&apos;t match yet.</span> : undefined}>
+        <PasswordInput id="confirm-password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} aria-invalid={mismatch || undefined} />
       </Field>
       {error && <Alert tone="danger">{error}</Alert>}
       <button type="submit" className="btn btn-primary btn-lg w-full" disabled={busy}>
-        {busy && <Loader2 className="size-4 animate-spin" />} Update password
+        {busy && <Loader2 className="size-4 animate-spin" />} {submitLabel}
       </button>
+      {skippable && (
+        <p className="text-center text-sm">
+          <Link href={next} className="font-semibold text-ink/70 underline underline-offset-4">Skip for now</Link>
+          <span className="block text-xs text-ink/60">You&apos;ll need a new email link to sign in again without a password.</span>
+        </p>
+      )}
     </form>
   );
 }

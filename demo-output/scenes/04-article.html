@@ -1,0 +1,70 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="_shared.css"><link rel="stylesheet" href="_lesson.css">
+<style>
+  .doc { position: absolute; left: 0; right: 0; top: 0; padding: 48px 90px 200px; transition: transform 2.4s var(--spring); }
+  .doc h1 { font: 700 52px/1.1 var(--display); letter-spacing: -.02em; margin: 14px 0 18px; }
+  .doc p { font: 400 22px/1.6 var(--body); max-width: 1050px; margin-bottom: 22px; color: #2b2f4f; }
+  .doc h2 { font: 700 32px var(--display); margin: 36px 0 16px; }
+  table { border-collapse: separate; border-spacing: 0; border: 3px solid var(--ink); border-radius: 16px; overflow: hidden; font: 400 19px var(--body); width: 1050px; }
+  th, td { text-align: left; padding: 12px 18px; border-bottom: 2px solid rgba(27,31,59,.15); }
+  th { background: var(--sunk); font: 700 15px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+  td code, p code { font: 600 18px var(--mono); background: var(--sunk); padding: 2px 8px; border-radius: 6px; }
+  tr.hl td { background: #FFF3C4; }
+  pre { background: var(--ink); color: var(--paper); border-radius: 18px; padding: 26px 30px; font: 500 19px/1.6 var(--mono); width: 1050px; border: 3px solid var(--ink); box-shadow: 6px 6px 0 var(--orange); }
+  .k { color: var(--sky); } .s { color: var(--mint); } .c { color: rgba(255,248,240,.45); } .n { color: var(--yellow); }
+  .call { width: 1050px; border: 3px solid var(--ink); border-radius: 16px; background: #E6F7EF; padding: 18px 22px; font: 400 20px/1.5 var(--body); margin-top: 26px; box-shadow: 5px 5px 0 var(--ink); }
+  .call b { font-family: var(--mono); letter-spacing: .1em; font-size: 15px; display: block; margin-bottom: 4px; }
+  .meta { display: flex; gap: 14px; align-items: center; }
+</style></head>
+<body>
+  <div class="head">
+    <div><div class="step rise" id="step"><b>02</b> Read</div>
+    <div class="title rise" id="title">Short articles. <span class="mark sky">Real code.</span></div></div>
+  </div>
+
+  <div class="win app pop" id="app">
+    <div class="bar"><span class="dot" style="background:var(--coral)"></span><span class="dot" style="background:var(--yellow)"></span><span class="dot" style="background:var(--mint)"></span>&nbsp; SYSTEM DESIGN FOUNDATIONS</div>
+    <aside class="side">
+      <h4>Section 3 · Talking to servers</h4>
+      <div class="item done"><span class="ic a">✓</span>What happens when you press Enter</div>
+      <div class="item done"><span class="ic s">✓</span>Follow the request</div>
+      <div class="item now"><span class="ic a">📖</span>API design that ages well</div>
+      <div class="item"><span class="ic v">▶</span>Idempotency in 90 seconds</div>
+      <div class="item"><span class="ic s">✦</span>Load balancer simulator</div>
+      <div class="item"><span class="ic l">⌨</span>Lab: build an idempotent API</div>
+      <div class="item"><span class="ic q">?</span>Quiz: APIs</div>
+    </aside>
+    <main class="main">
+      <div class="doc" id="doc">
+        <div class="meta"><span class="crumb">Article · 8 min</span><div class="progress"><i id="prog"></i></div></div>
+        <h1>API design that ages well</h1>
+        <p>An API is a promise to everyone who calls it. Good APIs are boring to use, safe to retry, and hard to misuse.</p>
+        <table>
+          <tr><th>Code</th><th>Meaning</th><th>When</th></tr>
+          <tr><td><code>201</code></td><td>Created</td><td>Success, after creating a resource</td></tr>
+          <tr><td><code>401</code></td><td>Unauthorized</td><td><i>Who are you?</i></td></tr>
+          <tr><td><code>403</code></td><td>Forbidden</td><td><i>You can't do that.</i></td></tr>
+          <tr id="r429"><td><code>429</code></td><td>Too many requests</td><td>Rate limited; send <code>Retry-After</code></td></tr>
+        </table>
+        <h2>Make retries safe</h2>
+        <pre><span class="c"># the client sends one key per intent</span>
+<span class="k">POST</span> /v1/orders
+<span class="n">Idempotency-Key</span>: <span class="s">"9f2c-41aa-b7e0"</span>
+
+<span class="c"># the server stores the first result for 24 h,</span>
+<span class="c"># so a retry returns the same order, not a second one</span></pre>
+        <div class="call"><b>💡 INTERVIEW TIP</b>Say "idempotency key" the moment payments come up.</div>
+      </div>
+    </main>
+  </div>
+<script src="_shared.js"></script>
+<script>
+  S.at(0.05, () => S.on("#step"))
+   .at(0.2, () => S.on("#title"))
+   .at(0.35, () => S.on("#app"))
+   .at(1.0, () => { S.$("#prog").style.width = "35%"; })
+   .at(1.6, () => { S.$("#r429").classList.add("hl"); })
+   .at(2.4, () => { S.$("#doc").style.transform = "translateY(-470px)"; S.$("#prog").style.width = "80%"; })
+   .end(6.6);
+</script>
+</body></html>

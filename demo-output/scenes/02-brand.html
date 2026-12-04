@@ -1,0 +1,33 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="_shared.css">
+<style>
+  .center { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
+  .logo { display: inline-flex; align-items: center; gap: 26px; }
+  .logo img { width: 132px; height: 132px; }
+  .word { font: 700 104px/1 var(--display); letter-spacing: -.03em; }
+  .word span { color: var(--orange); }
+  .badge { font: 700 30px var(--mono); letter-spacing: .14em; background: var(--orange); color: #fff; border: 4px solid var(--ink); border-radius: 999px; padding: 10px 22px; box-shadow: 5px 5px 0 var(--ink); }
+  .line { font: 700 64px/1.1 var(--display); margin-top: 60px; letter-spacing: -.02em; }
+  .chips { display: flex; gap: 16px; justify-content: center; margin-top: 44px; }
+  .chips .chip { font-size: 18px; box-shadow: 4px 4px 0 var(--ink); }
+</style></head>
+<body>
+  <div class="center"><div>
+    <div class="logo pop" id="logo"><img src="../assets/icon.svg" alt=""><div class="word">DevTrack<span>Academy</span></div><div class="badge">LEARN</div></div>
+    <div class="line rise" id="line">Learn to code by <span class="mark">doing</span> it.</div>
+    <div class="chips">
+      <span class="chip rise">📖 Articles</span>
+      <span class="chip rise" style="background:var(--yellow)">▶ Videos</span>
+      <span class="chip rise" style="background:var(--sky)">✦ Animations</span>
+      <span class="chip rise" style="background:var(--mint)">⌨ Labs</span>
+      <span class="chip rise" style="background:var(--coral);color:#fff">✓ Quizzes</span>
+    </div>
+  </div></div>
+<script src="_shared.js"></script>
+<script>
+  S.at(0.05, () => S.on("#logo"))
+   .at(0.7, () => S.on("#line"))
+   .at(1.4, () => S.stagger(".chips .chip", 0.12))
+   .end(4.2);
+</script>
+</body></html>

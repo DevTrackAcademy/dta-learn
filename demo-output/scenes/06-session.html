@@ -1,0 +1,43 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="_shared.css"><link rel="stylesheet" href="_lesson.css">
+<style>
+  .sess { position: absolute; inset: 0; display: grid; grid-template-rows: 78px 1fr 92px; }
+  .top { display: flex; align-items: center; gap: 18px; padding: 0 40px; border-bottom: 3px solid rgba(27,31,59,.12); }
+  .dots { display: flex; gap: 10px; }
+  .dots i { width: 46px; height: 12px; border-radius: 99px; border: 2.5px solid var(--ink); background: var(--sunk); }
+  .dots i.done { background: var(--mint); } .dots i.now { background: var(--orange); }
+  .stage { position: relative; overflow: hidden; }
+  iframe { position: absolute; left: 50%; top: 22px; width: 1180px; height: 450px; border: 0; transform-origin: top center; transform: translateX(-50%) scale(1.3); background: #fff; }
+  .foot { border-top: 3px solid rgba(27,31,59,.12); display: flex; align-items: center; justify-content: space-between; padding: 0 40px; }
+  .ask { font: 600 21px var(--body); }
+  .ask b { font-family: var(--mono); background: var(--yellow); padding: 3px 10px; border-radius: 8px; border: 2.5px solid var(--ink); }
+</style></head>
+<body>
+  <div class="head">
+    <div><div class="step rise" id="step"><b>04</b> Play with it</div>
+    <div class="title rise" id="title">Animated sessions <span class="mark">you control.</span></div></div>
+  </div>
+
+  <div class="win app pop" id="app" style="grid-template-columns: 1fr">
+    <div class="bar"><span class="dot" style="background:var(--coral)"></span><span class="dot" style="background:var(--yellow)"></span><span class="dot" style="background:var(--mint)"></span>&nbsp; INTERACTIVE SESSION · FOLLOW THE REQUEST</div>
+    <main class="main"><div class="sess">
+      <div class="top"><span class="crumb">Scene 2 of 5</span><div class="dots"><i class="done"></i><i class="now"></i><i></i><i></i><i></i></div></div>
+      <div class="stage"><iframe id="ix" src="../interactives/sd-request-path.html"></iframe></div>
+      <div class="foot"><div class="ask">Watch which hop adds the most time <b>ms</b></div><span class="btn primary" id="cont">Continue →</span></div>
+    </div></main>
+  </div>
+<script src="_shared.js"></script>
+<script>
+  const f = S.$("#ix"), d = () => f.contentDocument;
+  const btn = (txt) => [...d().querySelectorAll("button")].find((b) => b.textContent.trim().startsWith(txt));
+  S.at(0.05, () => S.on("#step"))
+   .at(0.2, () => S.on("#title"))
+   .at(0.35, () => S.on("#app"))
+   .at(0.8, () => S.cursor.show(1000, 1100))
+   .at(0.9, () => S.cursor.click(btn("Play"), { frame: f, ms: 800 }))
+   .at(2.4, () => S.cursor.move(1650, 980, 900))
+   .at(7.2, () => S.cursor.click(S.$("#cont"), { ms: 500 }))
+   .at(7.75, () => { const i = S.$$(".dots i"); i[1].className = "done"; i[2].className = "now"; S.$(".crumb").textContent = "Scene 3 of 5"; })
+   .end(8.6);
+</script>
+</body></html>

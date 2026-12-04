@@ -1,0 +1,79 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="_shared.css"><link rel="stylesheet" href="_lesson.css">
+<style>
+  .lab { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 560px; }
+  .ed { background: #1E2142; display: grid; grid-template-rows: 58px 1fr 84px; border-right: 4px solid var(--ink); }
+  .edbar { display: flex; align-items: center; gap: 12px; padding: 0 22px; border-bottom: 3px solid rgba(255,248,240,.12); }
+  .fname { color: var(--paper); font: 600 17px var(--mono); background: #2A2F5A; padding: 8px 16px; border-radius: 10px; }
+  .lang { margin-left: auto; display: flex; gap: 8px; }
+  .lang span { font: 700 14px var(--mono); color: rgba(255,248,240,.55); border: 2px solid rgba(255,248,240,.2); border-radius: 99px; padding: 5px 11px; transition: all .25s; }
+  .lang span.on { color: var(--ink); background: var(--yellow); border-color: var(--yellow); }
+  .code { padding: 22px 0; font: 500 23px/1.65 var(--mono); color: #E8E6F0; white-space: pre; overflow: hidden; counter-reset: ln; }
+  .code div { padding-left: 90px; position: relative; min-height: 1.65em; }
+  .code div::before { counter-increment: ln; content: counter(ln); position: absolute; left: 0; width: 60px; text-align: right; color: rgba(255,248,240,.3); }
+  .code div.cur { background: rgba(255,255,255,.05); }
+  .kw { color: #FF8FB1; } .fn { color: var(--sky); } .st { color: var(--mint); } .nu { color: var(--yellow); } .cm { color: rgba(255,248,240,.4); }
+  .actions { display: flex; gap: 16px; align-items: center; padding: 0 22px; border-top: 3px solid rgba(255,248,240,.12); }
+  .actions .btn { font-size: 19px; padding: 10px 22px; border-color: var(--paper); box-shadow: 4px 4px 0 #000; }
+  .actions .hint { color: rgba(255,248,240,.5); font: 500 16px var(--mono); margin-left: auto; }
+  .panel { background: var(--paper); padding: 26px; }
+  .panel h3 { font: 700 26px var(--display); margin-bottom: 8px; }
+  .panel p { font: 400 18px/1.5 var(--body); color: #3a3e5e; margin-bottom: 18px; }
+  .t { display: flex; align-items: center; gap: 14px; border: 3px solid var(--ink); border-radius: 14px; padding: 13px 16px; margin-bottom: 10px; background: var(--pure); font: 600 17px var(--mono); transition: background .3s; }
+  .t b { width: 28px; height: 28px; border-radius: 8px; border: 2.5px solid var(--ink); display: grid; place-items: center; background: var(--sunk); font-size: 15px; }
+  .t.ok { background: #DDF8EC; } .t.ok b { background: var(--mint); }
+  .t span { margin-left: auto; color: rgba(27,31,59,.5); font-size: 15px; }
+  .res { margin-top: 18px; border: 4px solid var(--ink); border-radius: 18px; padding: 18px; background: var(--mint); font: 700 24px var(--display); box-shadow: 6px 6px 0 var(--ink); opacity: 0; transform: scale(.9); transition: all .5s var(--spring); }
+  .res.on { opacity: 1; transform: none; }
+  .res small { display: block; font: 600 16px var(--mono); margin-top: 6px; }
+</style></head>
+<body>
+  <div class="head">
+    <div><div class="step rise" id="step"><b>⌘</b> Coding labs</div>
+    <div class="title rise" id="title">Write code. <span class="mark sky">Hidden tests grade it.</span></div></div>
+  </div>
+
+  <div class="win app pop" id="app" style="grid-template-columns: 1fr">
+    <div class="bar"><span class="dot" style="background:var(--coral)"></span><span class="dot" style="background:var(--yellow)"></span><span class="dot" style="background:var(--mint)"></span>&nbsp; LAB · FIZZBUZZ</div>
+    <main class="main"><div class="lab">
+      <div class="ed">
+        <div class="edbar"><span class="fname">main.py</span>
+          <div class="lang" id="lang"><span class="on">Python</span><span>Java</span><span>C++</span><span>Go</span><span>Rust</span><span>TS</span><span>C#</span><span>Kotlin</span><span>SQL</span></div></div>
+        <div class="code" id="code"><div><span class="fn">n</span> = <span class="fn">int</span>(<span class="fn">input</span>())</div><div></div><div><span class="kw">for</span> i <span class="kw">in</span> <span class="fn">range</span>(<span class="nu">1</span>, n + <span class="nu">1</span>):</div><div class="cur" id="ln4">    </div><div></div></div>
+        <div class="actions"><span class="btn" id="run">▶ Run</span><span class="btn primary" id="check">✓ Check</span><span class="hint">stdin: 15</span></div>
+      </div>
+      <div class="panel">
+        <h3>Print FizzBuzz from 1 to n</h3>
+        <p>Run tries your code. Check runs the hidden tests on the server.</p>
+        <div class="t" id="t1"><b></b>n = 1<span>hidden</span></div>
+        <div class="t" id="t2"><b></b>n = 15<span>hidden</span></div>
+        <div class="t" id="t3"><b></b>n = 100<span>hidden</span></div>
+        <div class="t" id="t4"><b></b>n = 1000<span>hidden</span></div>
+        <div class="res" id="res">🎉 Lab complete!<small>4/4 tests passed · checked on the server</small></div>
+      </div>
+    </div></main>
+  </div>
+<script src="_shared.js"></script>
+<script>
+  const ln = S.$("#ln4");
+  const html = `    <span class="fn">print</span>(<span class="st">"FizzBuzz"</span> <span class="kw">if</span> i % <span class="nu">15</span> == <span class="nu">0</span> <span class="kw">else</span> <span class="st">"Fizz"</span> <span class="kw">if</span> i % <span class="nu">3</span> == <span class="nu">0</span>\n          <span class="kw">else</span> <span class="st">"Buzz"</span> <span class="kw">if</span> i % <span class="nu">5</span> == <span class="nu">0</span> <span class="kw">else</span> i)`;
+  const plain = html.replace(/<[^>]+>/g, "");
+  async function typeCode() {
+    // Type the plain text, then swap in the highlighted version.
+    let s = "";
+    for (const ch of plain) { s += ch; ln.textContent = s; await S.wait(ch === " " ? 14 : 24); }
+    ln.innerHTML = html;
+  }
+  const langs = S.$$("#lang span");
+  S.at(0.05, () => S.on("#step"))
+   .at(0.2, () => S.on("#title"))
+   .at(0.35, () => S.on("#app"))
+   .at(0.7, () => typeCode())
+   .at(0.9, () => langs.forEach((l, i) => setTimeout(() => { langs.forEach((x) => x.classList.remove("on")); l.classList.add("on"); }, i * 230)))
+   .at(3.1, () => { langs.forEach((x) => x.classList.remove("on")); langs[0].classList.add("on"); })
+   .at(3.4, () => { S.cursor.show(900, 1100); S.cursor.click(S.$("#check"), { ms: 700 }); })
+   .at(4.3, () => ["#t1", "#t2", "#t3", "#t4"].forEach((t, i) => setTimeout(() => { S.$(t).classList.add("ok"); S.$(t + " b").textContent = "✓"; }, i * 260)))
+   .at(5.5, () => S.on("#res"))
+   .end(7.4);
+</script>
+</body></html>

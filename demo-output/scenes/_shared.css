@@ -1,0 +1,59 @@
+@font-face { font-family: "Space Grotesk"; src: url("../assets/space-grotesk-latin.woff2") format("woff2"); font-weight: 500 700; }
+@font-face { font-family: "Inter"; src: url("../assets/inter-latin.woff2") format("woff2"); font-weight: 400 700; }
+@font-face { font-family: "JetBrains Mono"; src: url("../assets/jetbrains-mono-latin.woff2") format("woff2"); font-weight: 400 700; }
+
+:root {
+  --ink: #1B1F3B; --paper: #FFF8F0; --sunk: #F5EBE0; --pure: #FFFFFF;
+  --orange: #FF6B35; --sky: #4EA8FF; --yellow: #FFC93C; --mint: #6EE7B7; --coral: #FF5C7A;
+  --spring: cubic-bezier(0.16, 1, 0.3, 1);
+  --display: "Space Grotesk", system-ui, sans-serif;
+  --body: "Inter", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; }
+body {
+  background: var(--paper);
+  background-image: radial-gradient(rgba(27,31,59,.10) 1.5px, transparent 1.5px);
+  background-size: 28px 28px;
+  color: var(--ink); font-family: var(--body); position: relative;
+  font-variant-ligatures: none;
+}
+body.dark { background-color: var(--ink); background-image: radial-gradient(rgba(255,248,240,.07) 1.5px, transparent 1.5px); color: var(--paper); }
+
+/* Entrance: elements with .rise start hidden and spring in when .on is added. */
+.rise { opacity: 0; transform: translateY(36px); transition: opacity .6s var(--spring), transform .8s var(--spring); }
+.pop  { opacity: 0; transform: scale(.86); transition: opacity .5s var(--spring), transform .7s var(--spring); }
+.slide { opacity: 0; transform: translateX(-48px); transition: opacity .6s var(--spring), transform .8s var(--spring); }
+.rise.on, .pop.on, .slide.on { opacity: 1; transform: none; }
+.out { opacity: 0 !important; transition: opacity .35s var(--spring), transform .5s var(--spring); transform: translateY(-20px) !important; }
+
+/* Scene header: step chip + headline, top-left. */
+.head { position: absolute; left: 120px; top: 64px; right: 120px; display: flex; align-items: flex-end; justify-content: space-between; gap: 40px; }
+.step { display: inline-flex; align-items: center; gap: 12px; font: 700 20px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase;
+  background: var(--ink); color: var(--paper); padding: 10px 18px; border-radius: 999px; margin-bottom: 18px; }
+.step b { background: var(--orange); color: #fff; border-radius: 999px; padding: 4px 10px; }
+.title { font: 700 64px/1.02 var(--display); letter-spacing: -.02em; }
+.mark { background: var(--orange); color: #fff; padding: 0 14px; border-radius: 10px; display: inline-block; transform: rotate(-1.2deg); box-shadow: 5px 5px 0 var(--ink); }
+.mark.sky { background: var(--sky); color: var(--ink); }
+.mark.mint { background: var(--mint); color: var(--ink); }
+.mark.yellow { background: var(--yellow); color: var(--ink); }
+
+/* Neo-brutalist window frame. */
+.win { position: absolute; background: var(--pure); border: 4px solid var(--ink); border-radius: 24px; box-shadow: 12px 12px 0 var(--ink); overflow: hidden; }
+.bar { height: 52px; border-bottom: 4px solid var(--ink); background: var(--sunk); display: flex; align-items: center; gap: 10px; padding: 0 20px; font: 600 16px var(--mono); letter-spacing: .06em; }
+.dot { width: 14px; height: 14px; border-radius: 50%; border: 2.5px solid var(--ink); }
+.chip { display: inline-flex; align-items: center; gap: 8px; border: 3px solid var(--ink); border-radius: 999px; padding: 6px 14px; font: 700 15px var(--mono); letter-spacing: .08em; text-transform: uppercase; background: var(--pure); }
+.btn { display: inline-flex; align-items: center; gap: 10px; border: 4px solid var(--ink); border-radius: 16px; padding: 12px 24px; font: 700 20px var(--display); background: var(--pure); box-shadow: 5px 5px 0 var(--ink); transition: transform .12s, box-shadow .12s; }
+.btn.primary { background: var(--orange); color: #fff; }
+.btn.pressed { transform: translate(3px,3px); box-shadow: 2px 2px 0 var(--ink); }
+
+/* Fake cursor. */
+#cursor { position: absolute; left: 0; top: 0; width: 40px; height: 40px; z-index: 9999; pointer-events: none; opacity: 0; transition: opacity .3s; will-change: transform; }
+#cursor.on { opacity: 1; }
+.ripple { position: absolute; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; border: 4px solid var(--orange); z-index: 9998; pointer-events: none; animation: ripple .6s var(--spring) forwards; }
+@keyframes ripple { from { transform: scale(.4); opacity: 1; } to { transform: scale(3.2); opacity: 0; } }
+
+/* Bottom caption bar used on product scenes. */
+.caption { position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%); }
+.mono { font-family: var(--mono); }

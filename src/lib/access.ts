@@ -2,12 +2,14 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/server";
 import { isStaffRole, type Viewer } from "@/lib/auth";
 import { FREE_SECTIONS_PER_COURSE, canViewItem, isFreeItem } from "@/lib/free-access";
-import type { Course, Enrollment, Item } from "@/lib/types";
+import { emailMatchesDomains, isPromotionLive } from "@/lib/promotions";
+import type { Course, Enrollment, Item, Promotion } from "@/lib/types";
 
 /**
  * One access decision for the whole app (design §13): staff, a free course
- * the learner enrolled in, or an active entitlement for the course or the
- * catalog. Mirrors public.has_course_access() in the database.
+ * the learner enrolled in, an active entitlement for the course or the
+ * catalog, or a live student promotion for the learner's verified email
+ * domain. Mirrors public.has_course_access() in the database.
  *
  * On top of that, the first sections of every course are free for any
  * signed-in learner (src/lib/free-access.ts). Those are checked per item
@@ -17,6 +19,8 @@ export interface CourseAccess {
   isStaff: boolean;
   enrolled: boolean;
   entitled: boolean;
+  /** A live student promotion makes the course free for this learner. */
+  promo: PromoGrant | null;
   /** Full access to every item of the course. */
   hasAccess: boolean;
   /** May enroll with full access (free course, entitlement or staff). */
@@ -41,20 +45,50 @@ export async function hasActiveEntitlement(userId: string, courseId: string): Pr
   );
 }
 
+export interface PromoGrant {
+  promotionId: string;
+  name: string;
+  endsAt: string;
+}
+
+/**
+ * The live fixed-date promotion (ending last) that frees this course for the viewer, if any.
+ * Only a verified email counts: OAuth emails and magic-link sign-ups are verified.
+ */
+export async function getPromoGrant(viewer: Viewer, courseId: string): Promise<PromoGrant | null> {
+  const { user } = viewer;
+  if (!user.email || !user.email_confirmed_at) return null;
+  const { data } = await createAdminClient()
+    .from("promotion_courses")
+    .select("promotions!inner(id, name, email_domains, starts_at, ends_at, active)")
+    .eq("course_id", courseId)
+    .eq("promotions.active", true)
+    // Period promotions grant access through claims (src/lib/claims.ts), not live.
+    .is("promotions.access_period_value", null);
+  const now = Date.now();
+  const live = ((data ?? []) as unknown as { promotions: Pick<Promotion, "id" | "name" | "email_domains" | "starts_at" | "ends_at" | "active"> }[])
+    .map((r) => r.promotions)
+    .filter((p) => isPromotionLive(p, now) && emailMatchesDomains(user.email, p.email_domains))
+    .sort((a, b) => b.ends_at.localeCompare(a.ends_at));
+  return live[0] ? { promotionId: live[0].id, name: live[0].name, endsAt: live[0].ends_at } : null;
+}
+
 export async function getCourseAccess(viewer: Viewer | null, course: Pick<Course, "id" | "is_free">): Promise<CourseAccess> {
   if (!viewer) {
-    return { isStaff: false, enrolled: false, entitled: false, hasAccess: false, canEnroll: course.is_free, canStartFree: false, enrollment: null };
+    return { isStaff: false, enrolled: false, entitled: false, promo: null, hasAccess: false, canEnroll: course.is_free, canStartFree: false, enrollment: null };
   }
   const isStaff = isStaffRole(viewer.profile.role);
   const admin = createAdminClient();
-  const [{ data: enrollment }, entitled] = await Promise.all([
+  const paid = !course.is_free;
+  const [{ data: enrollment }, entitled, promo] = await Promise.all([
     admin.from("enrollments").select("*").eq("user_id", viewer.user.id).eq("course_id", course.id).maybeSingle<Enrollment>(),
-    course.is_free ? Promise.resolve(false) : hasActiveEntitlement(viewer.user.id, course.id),
+    paid ? hasActiveEntitlement(viewer.user.id, course.id) : Promise.resolve(false),
+    paid && !isStaff ? getPromoGrant(viewer, course.id) : Promise.resolve(null),
   ]);
   const enrolled = Boolean(enrollment);
-  const hasAccess = isStaff || entitled || (course.is_free && enrolled);
-  const canEnroll = course.is_free || entitled || isStaff;
-  return { isStaff, enrolled, entitled, hasAccess, canEnroll, canStartFree: !canEnroll, enrollment: enrollment ?? null };
+  const hasAccess = isStaff || entitled || Boolean(promo) || (course.is_free && enrolled);
+  const canEnroll = course.is_free || entitled || Boolean(promo) || isStaff;
+  return { isStaff, enrolled, entitled, promo, hasAccess, canEnroll, canStartFree: !canEnroll, enrollment: enrollment ?? null };
 }
 
 /** Ids of the course's free sections (the first FREE_SECTIONS_PER_COURSE by position). */

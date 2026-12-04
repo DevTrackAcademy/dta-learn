@@ -37,3 +37,18 @@ export async function getSessionsSettings(): Promise<SessionsSettings> {
   const { data } = await createAdminClient().from("app_settings").select("value").eq("key", "sessions").maybeSingle<{ value: Partial<SessionsSettings> }>();
   return { ...SESSIONS_DEFAULTS, ...(data?.value ?? {}) };
 }
+
+// ── Student verification (Studio → Student requests) ─────────────────────────
+export interface StudentVerificationDefaults {
+  /** Courses pre-ticked when approving a request (the last approval's choice). */
+  courseIds: string[];
+  /** Days from now to the pre-filled end date (fixed mode) or claim deadline (period mode). */
+  days: number;
+  /** Pre-selected "free for N units from the claim", or null for a fixed end date. */
+  period: { value: number; unit: "days" | "weeks" | "months" } | null;
+}
+
+export async function getStudentVerificationDefaults(): Promise<StudentVerificationDefaults> {
+  const { data } = await createAdminClient().from("app_settings").select("value").eq("key", "student_verification").maybeSingle<{ value: Partial<StudentVerificationDefaults> }>();
+  return { courseIds: [], days: 180, period: null, ...(data?.value ?? {}) };
+}
