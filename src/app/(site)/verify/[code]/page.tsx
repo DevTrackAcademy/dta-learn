@@ -65,7 +65,7 @@ export default async function CertificatePage({ params, searchParams }: Props) {
           <div className="flex-1 space-y-1">
             <p className="eyebrow">Next step</p>
             <p className="font-display text-2xl font-bold leading-tight">Now take a {interview.label}</p>
-            <p className="text-sm text-ink/70">An AI mock interview on what you just learned, at interview.devtrackacademy.com.</p>
+            <p className="text-sm text-ink/70">An AI mock interview on what you just learned, at interview.devtrackacademy.tech.</p>
           </div>
           <span className="btn btn-primary shrink-0">
             Start the interview <ArrowUpRight className="size-4" />

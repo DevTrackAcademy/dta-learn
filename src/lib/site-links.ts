@@ -3,8 +3,8 @@
  * public pages share. Kept in one place so every page says the same thing.
  */
 
-const MAIN_SITE = (process.env.NEXT_PUBLIC_MAIN_SITE_URL ?? "https://www.devtrackacademy.com").replace(/\/+$/, "");
-const INTERVIEW_SITE = (process.env.NEXT_PUBLIC_INTERVIEW_URL ?? "https://interview.devtrackacademy.com").replace(/\/+$/, "");
+const MAIN_SITE = (process.env.NEXT_PUBLIC_MAIN_SITE_URL ?? "https://www.devtrackacademy.tech").replace(/\/+$/, "");
+const INTERVIEW_SITE = (process.env.NEXT_PUBLIC_INTERVIEW_URL ?? "https://interview.devtrackacademy.tech").replace(/\/+$/, "");
 
 export const SUPPORT_EMAIL = "support@devtrackacademy.com";
 
@@ -19,8 +19,8 @@ export const INTERVIEW_URL = INTERVIEW_SITE;
 
 /** The DevTrackAcademy family of sites, for the footer catalog. */
 export const DTA_SITES = [
-  { label: "Main website", href: process.env.NEXT_PUBLIC_MAIN_SITE_HOME ?? "https://devtrackacademy.com/" },
-  { label: "Workshops", href: process.env.NEXT_PUBLIC_WORKSHOPS_URL ?? "https://workshop.devtrackacademy.com/" },
+  { label: "Main website", href: process.env.NEXT_PUBLIC_MAIN_SITE_HOME ?? "https://devtrackacademy.tech/" },
+  { label: "Workshops", href: process.env.NEXT_PUBLIC_WORKSHOPS_URL ?? "https://workshop.devtrackacademy.tech/" },
   { label: "Interview platform", href: `${INTERVIEW_SITE}/` },
 ] as const;
 

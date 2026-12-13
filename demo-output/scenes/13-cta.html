@@ -1,40 +1,144 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><link rel="stylesheet" href="_shared.css">
-<style>
-  .center { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
-  .stats { display: flex; gap: 26px; justify-content: center; margin-bottom: 70px; }
-  .stat { border: 4px solid var(--ink); border-radius: 22px; background: var(--pure); box-shadow: 7px 7px 0 var(--ink); padding: 22px 34px; min-width: 230px; }
-  .stat b { display: block; font: 700 76px/1 var(--display); }
-  .stat span { font: 700 17px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: rgba(27,31,59,.6); }
-  .stat:nth-child(1) b { color: var(--orange); } .stat:nth-child(2) b { color: #2f8fef; } .stat:nth-child(3) b { color: #12a271; } .stat:nth-child(4) b { color: #e0567a; }
-  .big { font: 700 104px/1 var(--display); letter-spacing: -.035em; }
-  .row { display: flex; gap: 26px; justify-content: center; align-items: center; margin-top: 56px; }
-  .row .btn { font-size: 32px; padding: 20px 40px; border-radius: 20px; box-shadow: 8px 8px 0 var(--ink); }
-  .url { font: 700 30px var(--mono); letter-spacing: .04em; }
-  .logo { position: absolute; left: 50%; bottom: 60px; transform: translateX(-50%); display: flex; gap: 14px; align-items: center; font: 700 30px var(--display); }
-  .logo img { width: 48px; } .logo span { color: var(--orange); }
-  .logo em { font: 700 15px var(--mono); font-style: normal; background: var(--orange); color: #fff; border-radius: 99px; padding: 5px 12px; border: 3px solid var(--ink); }
-</style></head>
+<html>
+
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="_shared.css">
+  <style>
+    .center {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      text-align: center;
+    }
+
+    .stats {
+      display: flex;
+      gap: 26px;
+      justify-content: center;
+      margin-bottom: 70px;
+    }
+
+    .stat {
+      border: 4px solid var(--ink);
+      border-radius: 22px;
+      background: var(--pure);
+      box-shadow: 7px 7px 0 var(--ink);
+      padding: 22px 34px;
+      min-width: 230px;
+    }
+
+    .stat b {
+      display: block;
+      font: 700 76px/1 var(--display);
+    }
+
+    .stat span {
+      font: 700 17px var(--mono);
+      letter-spacing: .14em;
+      text-transform: uppercase;
+      color: rgba(27, 31, 59, .6);
+    }
+
+    .stat:nth-child(1) b {
+      color: var(--orange);
+    }
+
+    .stat:nth-child(2) b {
+      color: #2f8fef;
+    }
+
+    .stat:nth-child(3) b {
+      color: #12a271;
+    }
+
+    .stat:nth-child(4) b {
+      color: #e0567a;
+    }
+
+    .big {
+      font: 700 104px/1 var(--display);
+      letter-spacing: -.035em;
+    }
+
+    .row {
+      display: flex;
+      gap: 26px;
+      justify-content: center;
+      align-items: center;
+      margin-top: 56px;
+    }
+
+    .row .btn {
+      font-size: 32px;
+      padding: 20px 40px;
+      border-radius: 20px;
+      box-shadow: 8px 8px 0 var(--ink);
+    }
+
+    .url {
+      font: 700 30px var(--mono);
+      letter-spacing: .04em;
+    }
+
+    .logo {
+      position: absolute;
+      left: 50%;
+      bottom: 60px;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 14px;
+      align-items: center;
+      font: 700 30px var(--display);
+    }
+
+    .logo img {
+      width: 48px;
+    }
+
+    .logo span {
+      color: var(--orange);
+    }
+
+    .logo em {
+      font: 700 15px var(--mono);
+      font-style: normal;
+      background: var(--orange);
+      color: #fff;
+      border-radius: 99px;
+      padding: 5px 12px;
+      border: 3px solid var(--ink);
+    }
+  </style>
+</head>
+
 <body>
-  <div class="center"><div>
-    <div class="stats">
-      <div class="stat pop"><b id="n1">0</b><span>Courses</span></div>
-      <div class="stat pop"><b id="n2">0</b><span>Hands-on labs</span></div>
-      <div class="stat pop"><b id="n3">0</b><span>Animations</span></div>
-      <div class="stat pop"><b id="n4">0</b><span>Quizzes</span></div>
+  <div class="center">
+    <div>
+      <div class="stats">
+        <div class="stat pop"><b id="n1">0</b><span>Courses</span></div>
+        <div class="stat pop"><b id="n2">0</b><span>Hands-on labs</span></div>
+        <div class="stat pop"><b id="n3">0</b><span>Animations</span></div>
+        <div class="stat pop"><b id="n4">0</b><span>Quizzes</span></div>
+      </div>
+      <div class="big rise" id="big">Stop watching. <span class="mark">Start doing.</span></div>
+      <div class="row rise" id="row"><span class="btn primary" id="go">Start for free →</span><span
+          class="url">learn.devtrackacademy.tech</span></div>
     </div>
-    <div class="big rise" id="big">Stop watching. <span class="mark">Start doing.</span></div>
-    <div class="row rise" id="row"><span class="btn primary" id="go">Start for free →</span><span class="url">learn.devtrackacademy.com</span></div>
-  </div></div>
-  <div class="logo rise" id="logo"><img src="../assets/icon.svg" alt=""><b>DevTrack<span>Academy</span></b><em>LEARN</em></div>
-<script src="_shared.js"></script>
-<script>
-  S.at(0.05, () => S.stagger(".stat", 0.1))
-   .at(0.25, () => { S.count(S.$("#n1"), 3, 700); S.count(S.$("#n2"), 31, 1000); S.count(S.$("#n3"), 25, 1000); S.count(S.$("#n4"), 33, 1000); })
-   .at(1.2, () => S.on("#big"))
-   .at(1.8, () => S.on("#row"))
-   .at(2.3, () => S.on("#logo"))
-   .at(2.8, () => { S.cursor.show(960, 1150); S.cursor.click(S.$("#go"), { ms: 800 }); })
-   .end(6.2);
-</script>
-</body></html>
+  </div>
+  <div class="logo rise" id="logo"><img src="../assets/icon.svg"
+      alt=""><b>DevTrack<span>Academy</span></b><em>LEARN</em></div>
+  <script src="_shared.js"></script>
+  <script>
+    S.at(0.05, () => S.stagger(".stat", 0.1))
+      .at(0.25, () => { S.count(S.$("#n1"), 3, 700); S.count(S.$("#n2"), 31, 1000); S.count(S.$("#n3"), 25, 1000); S.count(S.$("#n4"), 33, 1000); })
+      .at(1.2, () => S.on("#big"))
+      .at(1.8, () => S.on("#row"))
+      .at(2.3, () => S.on("#logo"))
+      .at(2.8, () => { S.cursor.show(960, 1150); S.cursor.click(S.$("#go"), { ms: 800 }); })
+      .end(6.2);
+  </script>
+</body>
+
+</html>

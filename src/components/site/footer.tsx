@@ -42,7 +42,7 @@ export function SiteFooter() {
       </div>
       <div className="border-t-2 border-paper/15">
         <div className="mx-auto flex max-w-[1320px] flex-col gap-2 px-4 py-5 font-mono text-[11px] uppercase tracking-[0.18em] text-paper/50 md:flex-row md:justify-between md:px-8">
-          <p>© {new Date().getFullYear()} DevTrackAcademy · learn.devtrackacademy.com</p>
+          <p>© {new Date().getFullYear()} DevTrackAcademy · learn.devtrackacademy.tech</p>
           {/* Attribution required by the CheerpX Community licence (cheerpx.io/licensing). */}
           <p>
             Terminal labs powered by{" "}

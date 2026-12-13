@@ -326,7 +326,7 @@ export default async function CoursePage({ params, searchParams }: Props) {
                 <p className="flex items-center gap-1 font-display text-lg font-bold leading-tight">
                   Test yourself with an AI mock interview <ArrowUpRight className="size-4 shrink-0" />
                 </p>
-                <p className="text-sm text-ink/70">Practise a {interview.label} on interview.devtrackacademy.com, then come back to the labs you found hardest.</p>
+                <p className="text-sm text-ink/70">Practise a {interview.label} on interview.devtrackacademy.tech, then come back to the labs you found hardest.</p>
               </div>
             </div>
           </a>
