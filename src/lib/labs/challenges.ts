@@ -114,6 +114,36 @@ const generators: Record<string, Generator> = {
     };
   },
 
+  // ── Linux Foundations capstone (labs/oncall-disk-hog)
+
+  /**
+   * One clearly largest file hidden among 14 files in ~/disk. The other 13
+   * have distinct sizes of 2–20 KB; the hog is 2.5–4x the next biggest, so
+   * `du`'s block rounding can never make it tie.
+   */
+  "disk-hog": (rand) => {
+    const dirs = ["projects/site", "projects/api", "downloads", "backups", "cache/thumbs", "music/live", "videos/raw"];
+    const names = ["data.bin", "dump.sql", "archive.tar", "frames.raw", "notes.log", "build.cache", "track.wav", "export.json", "old.iso", "session.dat"];
+    const used = new Set<string>();
+    const path = () => {
+      let rel: string;
+      do rel = `${pick(rand, dirs)}/${pick(rand, names)}`;
+      while (used.has(rel));
+      used.add(rel);
+      return rel;
+    };
+    const sizes = Array.from({ length: 13 }, (_, i) => 2048 + i * 1500 + int(rand, 0, 900));
+    const hog = { rel: path(), size: Math.round(Math.max(...sizes) * (2.5 + rand() * 1.5)) };
+    const files = sizes.map((size) => ({ rel: path(), size }));
+    files.splice(int(rand, 0, files.length), 0, hog);
+    return {
+      prompt: "A disk alert fired. Which single **file** under `~/disk` is the largest? Answer with its path relative to `~/disk`, for example `backups/dump.sql`.",
+      files: files.map((f) => ({ path: `~/disk/${f.rel}`, content: "x".repeat(f.size - 1) + "\n" })),
+      answer: hog.rel,
+      answerHint: "a path relative to ~/disk, like backups/dump.sql",
+    };
+  },
+
   // ── System design: observability (labs/sd1-latency-detective). Log format, one request per line:
   //    <ISO time> <method> <path> <status> <duration_ms>
 
@@ -219,5 +249,12 @@ export function generateChallenge(generator: string, seed: string): ChallengeIns
 }
 
 export function normalizeAnswer(a: string): string {
-  return a.trim().toLowerCase().replace(/\s+/g, " ");
+  return (
+    a
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, " ")
+      // disk-hog: accept a full or ./-prefixed path as well as the relative one
+      .replace(/^(?:\/home\/user\/disk\/|~\/disk\/|\.\/)/, "")
+  );
 }

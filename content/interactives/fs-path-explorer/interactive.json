@@ -1,0 +1,20 @@
+{
+  "title": "Walk the filesystem tree",
+  "description": "A mini terminal next to a live folder tree. cd, pwd and ls move a 'you are here' marker hop by hop, showing absolute vs relative paths. Session outcomes: reached, bad-path, absolute-used, relative-used.",
+  "default_props": {
+    "start": "/home/user",
+    "challenge": "/home/user/projects/site",
+    "tree": {
+      "/": ["etc", "home", "tmp", "var"],
+      "/etc": ["hostname", "passwd"],
+      "/home": ["user"],
+      "/home/user": ["projects", "downloads", ".bashrc"],
+      "/home/user/projects": ["site", "notes.txt"],
+      "/home/user/projects/site": ["index.html"],
+      "/home/user/downloads": ["photo.jpg"],
+      "/tmp": [],
+      "/var": ["log"],
+      "/var/log": ["syslog"]
+    }
+  }
+}

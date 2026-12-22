@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="dta-kit.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="dk-stage">
+      <div class="split">
+        <section class="term" aria-label="Terminal">
+          <div class="term-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>bash</span></div>
+          <div id="history" class="history" aria-live="off"></div>
+          <form id="form" class="line">
+            <label for="cmd" class="prompt" id="prompt">user@dta:~$</label>
+            <input id="cmd" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="try: cd projects" />
+          </form>
+          <div id="chips" class="chips" aria-hidden="true"></div>
+        </section>
+        <section class="dk-card tree-card" aria-label="Folder tree">
+          <p class="dk-eyebrow">You are here</p>
+          <p id="crumb" class="crumb dk-mono"></p>
+          <ul id="tree" class="tree" role="tree" aria-label="Filesystem"></ul>
+          <p id="caption" class="caption"></p>
+        </section>
+      </div>
+      <div class="dk-row bottom">
+        <p id="goal" class="goal dk-mono"></p>
+        <span class="spacer"></span>
+        <button id="reset" class="dk-btn dk-ghost" type="button">Reset</button>
+      </div>
+      <p class="tip">Commands: <code>pwd</code>, <code>ls</code>, <code>ls -a</code>, <code>cd PATH</code>, <code>cd ..</code>, <code>cd ~</code>, <code>cd -</code>, <code>clear</code>. Click a folder to type its relative path (Shift+click for the absolute one). ↑ recalls commands.</p>
+    </main>
+    <script src="dta-kit.js"></script>
+    <script type="module" src="script.js"></script>
+  </body>
+</html>

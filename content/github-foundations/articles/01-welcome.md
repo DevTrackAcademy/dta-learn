@@ -1,6 +1,6 @@
 This course teaches Git and GitHub from the beginning and prepares you for the **GitHub Foundations** certification exam (**GH-900**). By the end, you'll understand how Git works, know the GitHub features the exam covers, and have practised every core task yourself in hands-on labs.
 
-::video[Course Overview and the GH-900 Exam]()
+::video[Course Overview and the GH-900 Exam](https://devtrack-learn-content.s3.ap-south-1.amazonaws.com/public/courses/github-foundations/videos/6e7698c9-v1-course-overview-music.mp4)
 
 ## What the exam tests
 

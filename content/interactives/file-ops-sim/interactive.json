@@ -1,0 +1,15 @@
+{
+  "title": "cp vs mv vs rm",
+  "description": "A mini terminal above a desk of file cards and folder trays. cp duplicates a card, mv slides or renames it, rm shreds it, and globs expand before the command runs. Session outcomes: task-<n>-done, overwrote, used-cp-for-move, all-done.",
+  "default_props": {
+    "mode": "free",
+    "files": ["notes.txt", "photo.jpg", "a.tmp", "b.tmp", "report.txt"],
+    "folders": ["docs", "pictures", "backup"],
+    "tasks": [
+      { "prompt": "Make a copy of notes.txt called notes.bak", "expect": { "exists": ["notes.txt", "notes.bak"] } },
+      { "prompt": "Rename report.txt to final.txt", "expect": { "exists": ["final.txt"], "missing": ["report.txt"] } },
+      { "prompt": "Move photo.jpg into pictures", "expect": { "exists": ["pictures/photo.jpg"], "missing": ["photo.jpg"] } },
+      { "prompt": "Delete every .tmp file in one command", "expect": { "missing": ["a.tmp", "b.tmp"] } }
+    ]
+  }
+}

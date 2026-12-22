@@ -1,0 +1,120 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: linux-shell-tour
+  title: Tour the filesystem
+  description: Use pwd, ls and cd to explore a folder tree, create a file deep inside it, and uncover a hidden file.
+  tags: [linux, cli, navigation]
+  difficulty: beginner
+  estimatedMinutes: 15
+runtime:
+  type: terminal
+  image: webvm-debian
+  limits: { idleTimeoutMinutes: 30 }
+init:
+  - run: |
+      rm -rf ~/tour
+      mkdir -p ~/tour/a/b/c ~/tour/docs ~/tour/notes
+      echo "Welcome to the tour. Hidden files start with a dot." > ~/tour/README.txt
+      echo "penguin" > ~/tour/docs/.secret
+      echo "Buy more coffee" > ~/tour/notes/todo.txt
+ui:
+  cwd: /home/user/tour
+  cheatsheet:
+    - title: Where am I?
+      items:
+        - { cmd: pwd, desc: "Print the current folder" }
+        - { cmd: ls, desc: "List this folder" }
+        - { cmd: ls -la, desc: "List everything, including hidden files" }
+    - title: Moving
+      items:
+        - { cmd: cd folder, desc: "Go into a folder (relative)" }
+        - { cmd: cd /abs/path, desc: "Go to an absolute path" }
+        - { cmd: cd .., desc: "Up one level" }
+        - { cmd: cd ~, desc: "Go home" }
+    - title: Reading and making
+      items:
+        - { cmd: cat file, desc: "Print a file" }
+        - { cmd: touch file, desc: "Create an empty file" }
+steps:
+  - id: explore
+    title: Look around
+    instructions: |
+      You're in `~/tour`. Use the **Run** buttons (or type the commands) to see where you are
+      and what's here. Then read the README.
+
+      Notice that `ls` and `ls -la` show different things. What's the difference?
+    cmds: [pwd, ls, ls -la, cat README.txt, ls docs]
+
+  - id: deep-file
+    title: Go deep and create a file
+    instructions: |
+      Walk down into `a/b/c`, one folder at a time or all at once, and create an empty file
+      called **here.txt** there with `touch here.txt`.
+
+      Then come back up to `~/tour` using `..`.
+    checks:
+      - type: file.exists
+        path: ~/tour/a/b/c/here.txt
+        title: here.txt exists in a/b/c
+        fail: "No ~/tour/a/b/c/here.txt yet. Run `pwd` to check where you are, then `cd a/b/c` and `touch here.txt`."
+    hints:
+      - "`cd` accepts a whole relative path like `a/b/c`."
+      - "`touch here.txt` creates an empty file in the current folder."
+      - "`cd ~/tour/a/b/c && touch here.txt`"
+    solution: touch ~/tour/a/b/c/here.txt
+
+  - id: where-am-i
+    title: Prove where you are
+    instructions: |
+      Go into `~/tour/a/b/c` again. Save its **absolute path** into a file by running:
+
+      ```bash
+      pwd > ~/tour/where.txt
+      ```
+
+      The `>` sends the output of `pwd` into a file instead of the screen. You'll learn all
+      about it in Section 3.
+    checks:
+      - type: file.equals
+        path: ~/tour/where.txt
+        content: /home/user/tour/a/b/c
+        title: where.txt holds the absolute path of c
+        fail: "where.txt doesn't contain /home/user/tour/a/b/c. `cd` into a/b/c first, then run `pwd > ~/tour/where.txt`."
+    hints:
+      - "Absolute paths start with `/`. `pwd` always prints one."
+      - "`cd ~/tour/a/b/c` then `pwd > ~/tour/where.txt`"
+    solution: cd ~/tour/a/b/c && pwd > ~/tour/where.txt
+
+  - id: hidden
+    title: Find the hidden word
+    instructions: |
+      Somewhere in `~/tour/docs` is a **hidden** file. Plain `ls` won't show it.
+
+      Find it, read it with `cat`, and save the word inside to `~/tour/answer.txt`:
+
+      ```bash
+      echo WORD > ~/tour/answer.txt
+      ```
+
+      (Replace `WORD` with what you found.)
+    checks:
+      - type: file.equals
+        path: ~/tour/answer.txt
+        content: penguin
+        title: answer.txt contains the hidden word
+        fail: "answer.txt doesn't hold the hidden word. Try `ls -a ~/tour/docs` to reveal hidden files, then `cat` the one starting with a dot."
+    hints:
+      - "Hidden files start with a dot. Which `ls` option shows them?"
+      - "`ls -a ~/tour/docs`"
+      - "`cat ~/tour/docs/.secret`, then `echo <word> > ~/tour/answer.txt`"
+    solution: cat ~/tour/docs/.secret > ~/tour/answer.txt
+
+  - id: manual
+    title: "Bonus: read a manual"
+    instructions: |
+      Run `man ls` and find the option that sorts files by **modification time**.
+      Press `/` to search, type `time`, and press `n` for the next match. Press `q` to quit.
+
+      Then try it: `ls -lt ~/tour`. This step isn't graded.
+    cmds: [man ls, ls -lt ~/tour]

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="dta-kit.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="dk-stage">
+      <section class="term" aria-label="Terminal">
+        <div id="history" class="history"></div>
+        <form id="form" class="line">
+          <label for="cmd" class="prompt">user@dta:~/desk$</label>
+          <input id="cmd" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="try: cp notes.txt docs/" />
+        </form>
+      </section>
+      <div class="board">
+        <section class="desk dk-card dk-sunk" aria-label="Desk: the current folder">
+          <div class="desk-head">
+            <p class="dk-eyebrow">~/desk</p>
+            <span id="count" class="dk-chip">0 files</span>
+          </div>
+          <div id="loose" class="loose" aria-label="Files in the current folder"></div>
+          <div id="trays" class="trays"></div>
+          <div id="shredder" class="shredder" aria-hidden="true"><span>✂ shredder · no recycle bin</span></div>
+        </section>
+        <aside id="tasks-card" class="dk-card tasks" aria-label="Tasks" hidden>
+          <p class="dk-eyebrow">Tasks</p>
+          <ol id="tasks" class="task-list"></ol>
+        </aside>
+      </div>
+      <div class="dk-row">
+        <p id="caption" class="caption"></p>
+        <span class="spacer"></span>
+        <button id="reset" class="dk-btn dk-ghost" type="button">Reset</button>
+      </div>
+      <p class="tip">Commands: <code>ls [dir]</code>, <code>cp [-r] SRC DST</code>, <code>mv SRC DST</code>, <code>rm [-r] NAME…</code>, <code>mkdir NAME</code>, <code>touch NAME</code>. Wildcards <code>*</code> and <code>?</code> work. ↑ / ↓ recall commands.</p>
+    </main>
+    <script src="dta-kit.js"></script>
+    <script type="module" src="script.js"></script>
+  </body>
+</html>

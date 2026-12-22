@@ -58,8 +58,8 @@ export const serverEnv = {
     subscriptionCyclesYearly: Number(process.env.SUBSCRIPTION_TOTAL_COUNT_YEARLY ?? 10),
     // All-access list prices in rupees. Only a Razorpay plan with exactly this
     // amount is sold, so the price on the page is always the price charged.
-    allAccessMonthlyRupees: Number(process.env.ALL_ACCESS_MONTHLY_RUPEES ?? 399),
-    allAccessYearlyRupees: Number(process.env.ALL_ACCESS_YEARLY_RUPEES ?? 2999),
+    allAccessMonthlyRupees: Number(process.env.ALL_ACCESS_MONTHLY_RUPEES ?? 799),
+    allAccessYearlyRupees: Number(process.env.ALL_ACCESS_YEARLY_RUPEES ?? 7999),
   }),
   xai: () => ({
     apiKey: required("XAI_API_KEY"),

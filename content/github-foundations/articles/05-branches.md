@@ -1,6 +1,6 @@
 A branch lets you work on a change separately from the main line of work. If the change works, you merge it in. If it doesn't, you delete the branch and nothing else is affected.
 
-::video[Branches, Merging and Tags]()
+::video[Branches, Merging and Tags](https://devtrack-learn-content.s3.ap-south-1.amazonaws.com/public/courses/github-foundations/videos/3ccae048-v4-branches-merging-tags.mp4)
 
 ## What a branch is
 

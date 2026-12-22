@@ -1,6 +1,6 @@
 **GitHub Projects** helps you plan and track work. It organises your issues and pull requests into tables, boards and timelines so everyone can see the status of the work.
 
-::video[Building a GitHub Project]()
+::video[Building a GitHub Project](https://devtrack-learn-content.s3.ap-south-1.amazonaws.com/public/courses/github-foundations/videos/863c1db8-v10-building-a-github-project.mp4)
 
 ## What a project is
 

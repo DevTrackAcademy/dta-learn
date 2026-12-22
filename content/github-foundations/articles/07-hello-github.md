@@ -1,6 +1,6 @@
 You now know the core of Git. This article introduces GitHub: the types of accounts, the GitHub Flow workflow, and how to find your way around github.com.
 
-::video[GitHub Accounts, the GitHub Flow and the Interface]()
+::video[GitHub Accounts, the GitHub Flow and the Interface](https://devtrack-learn-content.s3.ap-south-1.amazonaws.com/public/courses/github-foundations/videos/c0cbbfe2-v5-github-accounts-and-flow.mp4)
 
 ## Three kinds of accounts
 

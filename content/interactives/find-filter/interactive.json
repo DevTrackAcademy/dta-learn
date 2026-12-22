@@ -1,0 +1,23 @@
+{
+  "title": "find, test by test",
+  "description": "A folder tree of files with sizes and ages. Add find tests as chips; files that fail a test drop out, showing that find searches recursively and every test must pass. Teaches + and - on -size and -mtime, and why -name patterns need quotes. Session outcomes: solved, included-dirs, size-sign, unquoted-glob, wrong.",
+  "default_props": {
+    "challenge": "big-files",
+    "root": "~/data",
+    "cwdFiles": ["notes.csv"],
+    "files": [
+      { "path": "reports/q1.csv", "size": 14, "days": 40 },
+      { "path": "reports/q2.csv", "size": 14, "days": 3 },
+      { "path": "reports/notes.md", "size": 6, "days": 1 },
+      { "path": "media/promo.mp4", "size": 2500000, "days": 90 },
+      { "path": "logs/old.log", "size": 1500000, "days": 200 },
+      { "path": "logs/today.log", "size": 20000, "days": 0 },
+      { "path": "logs/archive/", "type": "d", "days": 300 }
+    ],
+    "challenges": {
+      "big-files": { "prompt": "Find files bigger than 1 MiB.", "expect": ["media/promo.mp4", "logs/old.log"] },
+      "csv": { "prompt": "Find every CSV file.", "expect": ["reports/q1.csv", "reports/q2.csv"] },
+      "recent-logs": { "prompt": "Find .log files changed in the last 7 days.", "expect": ["logs/today.log"] }
+    }
+  }
+}

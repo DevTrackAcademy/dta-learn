@@ -1,0 +1,164 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: bash-first-scripts
+  title: Write three scripts
+  description: Write greet.sh (arguments and defaults), count.sh (a for loop) and check-file.sh (if tests and exit codes).
+  tags: [bash, scripting, linux]
+  difficulty: beginner
+  estimatedMinutes: 25
+runtime:
+  type: terminal
+  image: linux-git
+  limits: { idleTimeoutMinutes: 45 }
+shell:
+  rc: "export EDITOR=nano"
+init:
+  - run: |
+      rm -rf ~/scripts
+      mkdir -p ~/scripts
+      cat > ~/scripts/greet.sh <<'EOF'
+      #!/bin/bash
+      # TODO: greet the person named in the first argument.
+      # With no argument, greet the world:
+      #   ./greet.sh Ravi   ->  Hello, Ravi!
+      #   ./greet.sh        ->  Hello, world!
+      echo "TODO"
+      EOF
+      chmod +x ~/scripts/greet.sh
+ui:
+  cwd: /home/user/scripts
+  cheatsheet:
+    - title: Running
+      items:
+        - { cmd: nano file.sh, desc: "Edit (Ctrl+O Enter, Ctrl+X)" }
+        - { cmd: chmod +x file.sh, desc: "Make it runnable" }
+        - { cmd: ./file.sh arg, desc: "Run it with an argument" }
+        - { cmd: "echo $?", desc: "Exit code of the last command" }
+    - title: Syntax
+      items:
+        - { cmd: "name=\"${1:-world}\"", desc: "Argument with a default" }
+        - { cmd: "for i in $(seq 1 5); do ...; done", desc: "Loop 1 to 5" }
+        - { cmd: "if [ -f \"$1\" ]; then ...; else ...; fi", desc: "Is it a file?" }
+        - { cmd: exit 1, desc: "End the script with failure" }
+steps:
+  - id: look
+    title: Look at the starter
+    instructions: |
+      `greet.sh` exists but only prints `TODO`. Read it and run it.
+    cmds: [cat greet.sh, ./greet.sh, ./greet.sh Ravi]
+
+  - id: greet
+    title: Finish greet.sh
+    instructions: |
+      Edit **`greet.sh`** so that:
+
+      - `./greet.sh Ravi` prints exactly `Hello, Ravi!`
+      - `./greet.sh` (no argument) prints exactly `Hello, world!`
+    checks:
+      - type: command.output_matches
+        run: ~/scripts/greet.sh Ravi
+        pattern: '^Hello, Ravi!$'
+        title: "./greet.sh Ravi → Hello, Ravi!"
+        fail: "`./greet.sh Ravi` should print `Hello, Ravi!`. Use `$1` for the first argument."
+      - type: command.output_matches
+        run: ~/scripts/greet.sh Ada
+        pattern: '^Hello, Ada!$'
+        title: Works with any name
+        fail: "`./greet.sh Ada` should print `Hello, Ada!`. Don't hard-code the name."
+      - type: command.output_matches
+        run: ~/scripts/greet.sh
+        pattern: '^Hello, world!$'
+        title: "./greet.sh → Hello, world!"
+        fail: "With no argument, it should print `Hello, world!`. Try `name=\"${1:-world}\"`."
+    hints:
+      - "`$1` holds the first argument."
+      - "`${1:-world}` uses `$1`, or `world` when it's empty."
+      - "Two lines: `name=\"${1:-world}\"` then `echo \"Hello, $name!\"`"
+    solution: |
+      cat > ~/scripts/greet.sh <<'EOF'
+      #!/bin/bash
+      name="${1:-world}"
+      echo "Hello, $name!"
+      EOF
+
+  - id: count
+    title: Write count.sh
+    instructions: |
+      Create **`count.sh`** from scratch: it should print the numbers **1 to 5**, one per line,
+      **using a `for` loop**. Don't forget the shebang and `chmod +x`.
+    checks:
+      - type: file.mode
+        path: ~/scripts/count.sh
+        mode: "+x"
+        title: count.sh exists and is executable
+        fail: "~/scripts/count.sh is missing or not executable. Create it with nano, then `chmod +x count.sh`."
+      - type: script.custom
+        title: It prints 1 to 5
+        script: |
+          out=$(~/scripts/count.sh 2>&1)
+          [ "$out" = "$(printf '1\n2\n3\n4\n5')" ] || { echo "got: $out"; exit 1; }
+        fail: "count.sh should print 1, 2, 3, 4, 5, one per line and nothing else. Run it yourself and compare."
+      - type: file.contains
+        path: ~/scripts/count.sh
+        pattern: '^[[:space:]]*for[[:space:]]'
+        title: It uses a for loop
+        fail: "count.sh should use a `for` loop, not five echo lines."
+    hints:
+      - "`seq 1 5` prints 1 to 5. `$(seq 1 5)` puts that list into your loop."
+      - "`for i in $(seq 1 5); do echo \"$i\"; done`"
+    solution: |
+      cat > ~/scripts/count.sh <<'EOF'
+      #!/bin/bash
+      for i in $(seq 1 5); do
+        echo "$i"
+      done
+      EOF
+      chmod +x ~/scripts/count.sh
+
+  - id: check-file
+    title: Write check-file.sh
+    instructions: |
+      Create **`check-file.sh`** that takes a path as its first argument and:
+
+      - if it's a **regular file**, prints `exists` and exits with code **0**
+      - otherwise (missing **or a directory**), prints `missing` and exits with code **1**
+
+      Test it: `./check-file.sh /etc/passwd; echo $?` and `./check-file.sh /etc; echo $?`
+    checks:
+      - type: command.exit_code
+        run: ~/scripts/check-file.sh /etc/passwd
+        code: 0
+        title: A real file → exit 0
+        fail: "`./check-file.sh /etc/passwd` should exit with 0. Use `exit 0` in the file branch."
+      - type: command.output_matches
+        run: ~/scripts/check-file.sh /etc/passwd
+        pattern: '^exists$'
+        title: A real file → prints exists
+        fail: "`./check-file.sh /etc/passwd` should print `exists`."
+      - type: command.exit_code
+        run: ~/scripts/check-file.sh /does/not/exist
+        code: 1
+        title: A missing path → exit 1
+        fail: "A missing path should exit with 1. Use `exit 1` in the else branch."
+      - type: command.exit_code
+        run: ~/scripts/check-file.sh /etc
+        code: 1
+        title: A directory → exit 1
+        fail: "`/etc` is a directory, not a regular file, so it should exit 1. Are you using `-f` (file) rather than `-e` (exists)?"
+    hints:
+      - "`[ -f \"$1\" ]` is true only for regular files."
+      - "Use `if … then … else … fi`, and `exit 0` / `exit 1` in each branch."
+      - "Don't forget the shebang and `chmod +x check-file.sh`."
+    solution: |
+      cat > ~/scripts/check-file.sh <<'EOF'
+      #!/bin/bash
+      if [ -f "$1" ]; then
+        echo "exists"
+        exit 0
+      else
+        echo "missing"
+        exit 1
+      fi
+      EOF
+      chmod +x ~/scripts/check-file.sh

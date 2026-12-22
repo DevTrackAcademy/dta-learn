@@ -1,0 +1,144 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: linux-permissions
+  title: Fix the permissions
+  description: Read ls -l output, make a script runnable, lock down a secrets file, create a private folder, use symbolic chmod, and see why sudo exists.
+  tags: [linux, permissions, security]
+  difficulty: beginner
+  estimatedMinutes: 20
+runtime:
+  type: terminal
+  image: webvm-debian
+  limits: { idleTimeoutMinutes: 30 }
+init:
+  - run: |
+      rm -rf ~/app
+      mkdir -p ~/app
+      printf '#!/bin/bash\necho "deploy ok"\n' > ~/app/deploy.sh
+      chmod 644 ~/app/deploy.sh
+      echo "API_KEY=abc123" > ~/app/.env
+      chmod 666 ~/app/.env
+      echo "Team notes: deploys happen on Fridays." > ~/app/notes.txt
+      chmod 666 ~/app/notes.txt
+ui:
+  cwd: /home/user/app
+  cheatsheet:
+    - title: Inspect
+      items:
+        - { cmd: ls -la, desc: "Modes, owners and hidden files" }
+        - { cmd: ls -ld dir, desc: "A folder's own permissions" }
+        - { cmd: "stat -c '%a %U %n' file", desc: "Octal mode, owner, name" }
+    - title: Change
+      items:
+        - { cmd: chmod +x file, desc: "Make executable" }
+        - { cmd: chmod 600 file, desc: "Only the owner can read/write" }
+        - { cmd: chmod 700 dir, desc: "Private folder" }
+        - { cmd: chmod go-w file, desc: "Remove write from group and others" }
+    - title: Admin
+      items:
+        - { cmd: sudo cmd, desc: "Run one command as root (real servers)" }
+        - { cmd: sudo chown user:user path, desc: "Change owner and group (real servers)" }
+steps:
+  - id: look
+    title: Read the permission strings
+    instructions: |
+      List the folder in long form and read the first column of each file.
+
+      - Who can **run** `deploy.sh`?
+      - Who can **write** to `.env`? Is that a problem?
+    cmds: [ls -la, "stat -c '%a %U %n' deploy.sh .env", ./deploy.sh, whoami, id]
+
+  - id: make-exec
+    title: Make deploy.sh runnable
+    instructions: |
+      Running `./deploy.sh` fails with *Permission denied*. Fix it so the script runs and prints
+      `deploy ok`.
+    checks:
+      - type: file.mode
+        path: ~/app/deploy.sh
+        mode: "+x"
+        title: deploy.sh is executable
+        fail: "deploy.sh still has no x bit. Run `ls -l deploy.sh` and look at the first column."
+      - type: command.output_matches
+        run: ~/app/deploy.sh
+        pattern: "deploy ok"
+        title: The script runs
+        fail: "The script didn't print 'deploy ok'. Try running `./deploy.sh` yourself."
+    hints:
+      - "There's a chmod shortcut that **adds** execute permission."
+      - "`chmod +x deploy.sh`"
+    solution: chmod +x ~/app/deploy.sh
+
+  - id: lock-env
+    title: Lock down the secrets file
+    instructions: |
+      Right now **everyone** can read and write `.env` (mode `666`). Make it readable and writable
+      **only by you**, and inaccessible to everyone else.
+    checks:
+      - type: file.mode
+        path: ~/app/.env
+        mode: "600"
+        title: .env is 600
+        fail: ".env isn't 600 yet. `ls -l .env` should show -rw-------."
+    hints:
+      - "Owner gets read + write = 4 + 2. Group and others get 0."
+      - "`chmod 600 .env`"
+    solution: chmod 600 ~/app/.env
+
+  - id: private-dir
+    title: Create a private folder
+    instructions: |
+      Create a folder **`~/app/private`** that only you can list, write to and enter.
+      Nobody else should be able to do anything with it.
+    checks:
+      - type: dir.exists
+        path: ~/app/private
+        title: private/ exists
+        fail: "There's no ~/app/private folder yet. Create it with `mkdir`."
+      - type: script.custom
+        title: private/ is 700
+        script: |
+          m=$(stat -c '%a' ~/app/private 2>/dev/null)
+          [ "$m" = "700" ] || { echo "mode is $m"; exit 1; }
+        fail: "private/ should be mode 700 (rwx------). Check with `ls -ld private`."
+    hints:
+      - "For a folder, you need r, w **and** x to use it fully."
+      - "rwx for you is 7. Nothing for anyone else is 0."
+      - "`mkdir private && chmod 700 private`"
+    solution: mkdir -p ~/app/private && chmod 700 ~/app/private
+
+  - id: symbolic
+    title: Stop others from editing the notes
+    instructions: |
+      `notes.txt` is mode `666`: anyone on the machine can change it. Keep everyone's **read**
+      access, but **remove write** from the **group** and **others**, using **symbolic** chmod
+      (letters, not numbers). You should end up with `-rw-r--r--`.
+    checks:
+      - type: file.mode
+        path: ~/app/notes.txt
+        mode: "644"
+        title: notes.txt is rw-r--r--
+        fail: "notes.txt isn't rw-r--r-- (644) yet. Symbolic form is who + operator + what: g and o, minus, w."
+    hints:
+      - "Symbolic chmod is **who** (`u`, `g`, `o`, `a`) + **operator** (`+`, `-`, `=`) + **what** (`r`, `w`, `x`)."
+      - "`chmod go-w notes.txt`"
+    solution: chmod go-w ~/app/notes.txt
+
+  - id: root
+    title: "Meet root: why sudo exists"
+    instructions: |
+      Some folders belong to **root**, the administrator. Look at who owns `/opt` and `/etc`,
+      then try to create `/opt/app` as yourself. It fails with *Permission denied*: that's the
+      protection working.
+
+      On a real server you'd run that **one** command as root, then hand the folder to yourself:
+
+      ```bash
+      sudo mkdir /opt/app
+      sudo chown user:user /opt/app
+      ```
+
+      This practice sandbox doesn't let you become root, so this step isn't graded. Just read the
+      owners and the error message.
+    cmds: [ls -ld /opt /etc ~, mkdir /opt/app, whoami, id]

@@ -252,7 +252,7 @@ Two ways to pay, and both only create **entitlements**:
    - URL: `https://<your-domain>/api/webhooks/razorpay`
    - Secret: any random string, which also goes in `RAZORPAY_WEBHOOK_SECRET`
    - Events: `payment.captured`, `order.paid`, `refund.processed`, and every `subscription.*` event (`authenticated`, `activated`, `charged`, `pending`, `halted`, `cancelled`, `completed`, `paused`, `resumed`, `updated`)
-3. **Studio → Settings → Payments.** Click **Create and sell** (default: "All-Access Monthly", ₹999). This creates the Razorpay plan and puts it on sale. You can also paste the id of a plan you made in the Dashboard. Plans can't be edited in Razorpay, so a new price means a new plan. Existing subscribers keep their old price.
+3. **Studio → Settings → Payments.** Click **Create and sell** for Monthly (₹799, from `ALL_ACCESS_MONTHLY_RUPEES`) and Yearly (₹7999, from `ALL_ACCESS_YEARLY_RUPEES`). This creates the Razorpay plan and puts it on sale. You can also paste the id of a plan you made in the Dashboard. Plans can't be edited in Razorpay, so a new price means a new plan. Existing subscribers keep their old price.
 4. Mark a course paid: Studio → course → untick *Free* and set a price.
 
 **How a payment becomes access.**

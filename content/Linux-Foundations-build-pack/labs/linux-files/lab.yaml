@@ -1,0 +1,155 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: linux-files
+  title: Tidy up a messy folder
+  description: Build a project structure, copy a template, move a photo, clean up temp files with a wildcard, and edit a config in nano.
+  tags: [linux, cli, files]
+  difficulty: beginner
+  estimatedMinutes: 20
+runtime:
+  type: terminal
+  image: linux-git
+  limits: { idleTimeoutMinutes: 30 }
+shell:
+  rc: "export EDITOR=nano"
+init:
+  - run: |
+      rm -rf ~/files
+      mkdir -p ~/files/pictures
+      cd ~/files
+      printf '<!doctype html>\n<h1>Hello</h1>\n' > template.html
+      echo "jpg-bytes" > photo.jpg
+      touch a.tmp b.tmp c.tmp
+      printf '[app]\ndebug = false\nport = 8080\n' > config.ini
+ui:
+  cwd: /home/user/files
+  cheatsheet:
+    - title: Make
+      items:
+        - { cmd: mkdir -p a/b/c, desc: "Make folders and missing parents" }
+        - { cmd: touch file, desc: "Create an empty file" }
+    - title: Copy and move
+      items:
+        - { cmd: cp src dst, desc: "Copy (two files afterwards)" }
+        - { cmd: mv src dst, desc: "Move or rename (one file afterwards)" }
+    - title: Delete
+      items:
+        - { cmd: ls *.tmp, desc: "Preview what a pattern matches" }
+        - { cmd: rm file, desc: "Delete. No recycle bin!" }
+    - title: Edit
+      items:
+        - { cmd: nano file, desc: "Ctrl+O, Enter to save · Ctrl+X to exit" }
+steps:
+  - id: explore
+    title: Survey the mess
+    instructions: |
+      This folder is a mess. Have a look at what's here, including what's inside `config.ini`.
+    cmds: [ls -la, cat config.ini, cat template.html]
+
+  - id: structure
+    title: Build the project structure
+    instructions: |
+      Create this structure inside `~/files` **in one command**:
+
+      ```text
+      projects/
+      └── site/
+          ├── css/
+          └── js/
+      ```
+    checks:
+      - type: dir.exists
+        path: ~/files/projects/site/css
+        title: projects/site/css exists
+        fail: "projects/site/css is missing. `mkdir` needs `-p` to create the parent folders too."
+      - type: dir.exists
+        path: ~/files/projects/site/js
+        title: projects/site/js exists
+        fail: "projects/site/js is missing. You can pass more than one path to `mkdir -p`."
+    hints:
+      - "Plain `mkdir` fails when the parent folders don't exist yet. Which option fixes that?"
+      - "`mkdir -p` accepts several paths at once."
+      - "`mkdir -p projects/site/css projects/site/js`"
+    solution: mkdir -p ~/files/projects/site/css ~/files/projects/site/js
+
+  - id: copy
+    title: Copy the template
+    instructions: |
+      Copy `template.html` to **`projects/site/index.html`**. Keep the original. You'll reuse it later.
+    checks:
+      - type: file.equals
+        path: ~/files/projects/site/index.html
+        content: |
+          <!doctype html>
+          <h1>Hello</h1>
+        title: index.html is a copy of the template
+        fail: "projects/site/index.html is missing or different. Use `cp <source> <destination>`."
+      - type: file.exists
+        path: ~/files/template.html
+        title: The original template is still there
+        fail: "template.html is gone. Did you use `mv` instead of `cp`? Restart the lab to get it back."
+    hints:
+      - "Copy is `cp`. Source first, destination last."
+      - "`cp template.html projects/site/index.html`"
+    solution: cp ~/files/template.html ~/files/projects/site/index.html
+
+  - id: move
+    title: File the photo
+    instructions: |
+      Move `photo.jpg` into the `pictures` folder. There should be **only one** `photo.jpg` afterwards.
+    checks:
+      - type: file.exists
+        path: ~/files/pictures/photo.jpg
+        title: pictures/photo.jpg exists
+        fail: "pictures/photo.jpg isn't there yet. Use `mv photo.jpg pictures/`."
+      - type: script.custom
+        title: photo.jpg is no longer loose in ~/files
+        script: |
+          [ ! -e ~/files/photo.jpg ]
+        fail: "There's still a photo.jpg in ~/files. Did you copy instead of move? Delete the loose one, or use `mv`."
+    hints:
+      - "Moving is `mv`. It leaves nothing behind."
+      - "`mv photo.jpg pictures/`"
+    solution: mv ~/files/photo.jpg ~/files/pictures/
+
+  - id: clean
+    title: Delete the temp files
+    instructions: |
+      Delete **all** the `.tmp` files using **one** command with a wildcard.
+      Preview first with `ls *.tmp`. Make sure nothing else matches!
+    checks:
+      - type: script.custom
+        title: No .tmp files left
+        script: |
+          ! ls ~/files/*.tmp >/dev/null 2>&1
+        fail: "Some .tmp files are still there. Run `ls *.tmp` to see them."
+      - type: file.exists
+        path: ~/files/config.ini
+        title: config.ini survived
+        fail: "config.ini is gone! Your pattern matched too much. Restart the lab and preview with `ls` first."
+    hints:
+      - "`*` matches any characters. What pattern matches every name ending in .tmp?"
+      - "`ls *.tmp` to preview, then `rm *.tmp`"
+    solution: rm -f ~/files/*.tmp
+
+  - id: edit
+    title: Turn on debug mode
+    instructions: |
+      Open `config.ini` in **nano** and change `debug = false` to `debug = true`.
+      Save with **Ctrl+O**, then **Enter**, and exit with **Ctrl+X**.
+    checks:
+      - type: file.contains
+        path: ~/files/config.ini
+        pattern: '^debug = true$'
+        title: debug is true
+        fail: "config.ini doesn't have `debug = true` yet. Open it with `nano config.ini`. Did you save with Ctrl+O?"
+      - type: file.contains
+        path: ~/files/config.ini
+        pattern: '^port = 8080$'
+        title: port is unchanged
+        fail: "The `port = 8080` line changed. Only edit the debug line."
+    hints:
+      - "`nano config.ini`, then use the arrow keys to reach `false`."
+      - "Delete `false`, type `true`, then Ctrl+O, Enter, Ctrl+X."
+    solution: sed -i 's/^debug = false$/debug = true/' ~/files/config.ini

@@ -1,0 +1,54 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: oncall-disk-hog
+  title: "Capstone: Find the disk hog"
+  description: A disk alert fired. Find the single largest file in your personally generated file tree. Your answer is verified on the server.
+  tags: [linux, capstone, find, du]
+  difficulty: intermediate
+  estimatedMinutes: 20
+runtime:
+  type: terminal
+  image: webvm-debian
+  limits: { idleTimeoutMinutes: 45 }
+init:
+  - run: |
+      mkdir -p ~/disk
+ui:
+  cwd: /home/user/disk
+  cheatsheet:
+    - title: Sizes
+      items:
+        - { cmd: du -ah DIR, desc: "Size of every file and folder" }
+        - { cmd: ls -lS DIR, desc: "List one folder, biggest first" }
+        - { cmd: "find DIR -type f -size +50k", desc: "Files over 50 KiB" }
+    - title: Sort and trim
+      items:
+        - { cmd: sort -h, desc: "Sort human sizes (4K, 2M)" }
+        - { cmd: sort -n, desc: "Sort plain numbers" }
+        - { cmd: sort -r, desc: "Reverse" }
+        - { cmd: head -1, desc: "Top line" }
+steps:
+  - id: survey
+    title: Survey the disk
+    instructions: |
+      Your personal file tree is in `~/disk`. Get a feel for it: how many folders, how many
+      files, and roughly how big?
+    cmds: ["find ~/disk -type f | head -20", du -sh ~/disk, du -sh ~/disk/*]
+
+  - id: hog
+    title: Name the disk hog
+    instructions: |
+      Find the **single largest file** under `~/disk` and submit its path **relative to
+      `~/disk`** (for example `backups/dump.sql`).
+
+      Folders don't count, only files.
+    checks:
+      - type: challenge.answer
+        generator: disk-hog
+        title: Largest file identified
+        fail: "That's not the largest file. Make sure you're comparing files, not folders, and sorting by size, biggest first."
+    hints:
+      - "`du -a` lists every file and folder with its size. `find -type f` lists only files."
+      - "Sorting needs to be numeric (or `-h` for human sizes), biggest first."
+      - "`find ~/disk -type f -printf '%s %P\\n' | sort -rn | head -1`  (or `du -a ~/disk | sort -rn` and ignore folders)"

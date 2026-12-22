@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="dta-kit.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="dk-stage">
+      <div class="split">
+        <section id="term" class="term" aria-label="Terminal" tabindex="-1">
+          <div id="history" class="history"></div>
+          <form id="form" class="line">
+            <label for="cmd" class="prompt">user@dta:~$</label>
+            <input id="cmd" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="try: ./worker.sh &" />
+            <span id="spinner" class="spinner" hidden aria-hidden="true"></span>
+          </form>
+          <div class="keys">
+            <button id="ctrl-c" class="dk-btn key" type="button" title="Interrupt the foreground program">Ctrl+C</button>
+            <button id="ctrl-z" class="dk-btn key" type="button" title="Pause the foreground program">Ctrl+Z</button>
+            <span id="blocked" class="blocked" hidden>prompt blocked: a foreground program is running</span>
+          </div>
+        </section>
+        <section class="table" aria-label="Process table">
+          <div class="lane" id="lane-fg"><p class="lane-label">Foreground <span>(one at a time)</span></p><div class="lane-items" id="fg"></div></div>
+          <div class="lane" id="lane-bg"><p class="lane-label">Background</p><div class="lane-items" id="bg"></div></div>
+        </section>
+      </div>
+      <div class="dk-row bottom">
+        <ol id="tasks" class="tasks" aria-label="Tasks"></ol>
+        <span class="spacer"></span>
+        <button id="reset" class="dk-btn dk-ghost" type="button">Reset</button>
+      </div>
+      <p id="caption" class="caption" aria-live="polite"></p>
+      <p class="tip">Programs: <code>sleep N</code>, <code>./worker.sh</code>, <code>./stubborn</code> (add <code>&amp;</code> for background). Also <code>jobs</code>, <code>fg</code>, <code>bg</code>, <code>ps</code>, <code>pgrep NAME</code>, <code>kill [-9] PID</code>, <code>pkill NAME</code>, <code>clear</code>.</p>
+    </main>
+    <script src="dta-kit.js"></script>
+    <script type="module" src="script.js"></script>
+  </body>
+</html>

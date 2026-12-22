@@ -147,7 +147,7 @@ async function runCompileLab(slug: string, spec: CompileLabSpec, provider: Judge
 
 // Judge0 CE ids from the reference-data migration (override with LABCI_LANGUAGE_IDS='{"python3":71}').
 const LANGUAGE_IDS: Record<string, number> = {
-  python3: 71, javascript: 63, typescript: 74, java: 62, c: 50, cpp: 54, go: 60, rust: 73, csharp: 51, kotlin: 78, sqlite: 82, multi: 89,
+  python3: 71, javascript: 63, typescript: 74, java: 62, c: 50, cpp: 54, go: 60, rust: 73, csharp: 51, kotlin: 78, sqlite: 82, multi: 89, bash: 46,
   ...(process.env.LABCI_LANGUAGE_IDS ? JSON.parse(process.env.LABCI_LANGUAGE_IDS) : {}),
 };
 

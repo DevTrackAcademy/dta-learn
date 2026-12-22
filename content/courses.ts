@@ -7,6 +7,7 @@
 import type { Block } from "../src/lib/blocks/schema";
 import { githubFoundations } from "./github-foundations/course";
 import { gitByDoing } from "./git-by-doing/course";
+import { linuxFoundations } from "./linux-foundations/course";
 import { systemDesignFoundations } from "./system-design/foundations/course";
 import { systemDesignAdvanced } from "./system-design/advanced/course";
 
@@ -402,4 +403,5 @@ In web labs the editor shows every file of the project on the left. Edit any of 
   gitByDoing,
   systemDesignFoundations,
   systemDesignAdvanced,
+  linuxFoundations,
 ];

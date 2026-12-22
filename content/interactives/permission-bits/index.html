@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="dta-kit.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="dk-stage">
+      <div class="dk-row head">
+        <div id="symbolic" class="symbolic dk-mono" aria-label="Symbolic permissions"></div>
+        <span class="spacer"></span>
+        <div class="kind" role="radiogroup" aria-label="File or directory">
+          <button type="button" class="dk-btn kind-btn" data-kind="file" role="radio">📄 File</button>
+          <button type="button" class="dk-btn kind-btn" data-kind="dir" role="radio">📁 Directory</button>
+        </div>
+      </div>
+
+      <div class="main">
+        <table class="grid" aria-label="Permission switches">
+          <thead>
+            <tr><th scope="col"></th><th scope="col" id="col-r">Read <span>4</span></th><th scope="col" id="col-w">Write <span>2</span></th><th scope="col" id="col-x">Execute <span>1</span></th><th scope="col">Sum</th></tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <aside class="dk-card side">
+          <label class="dk-eyebrow" for="octal">Octal</label>
+          <input id="octal" class="octal dk-mono" inputmode="numeric" maxlength="3" autocomplete="off" aria-describedby="octal-help" />
+          <p id="octal-help" class="help">Type 3 digits, each 0–7.</p>
+          <p id="sentence" class="sentence" aria-live="polite"></p>
+          <p class="cmd dk-mono"><span id="cmd"></span></p>
+          <p id="danger" class="danger" hidden></p>
+        </aside>
+      </div>
+
+      <section class="dk-card challenge" aria-label="Challenges">
+        <div class="dk-row">
+          <p class="dk-eyebrow">Challenge <span id="ch-num"></span></p>
+          <span class="spacer"></span>
+          <button id="start" class="dk-btn" type="button">Start challenges</button>
+        </div>
+        <p id="ch-prompt" class="ch-prompt"></p>
+        <div class="dk-row" id="ch-actions" hidden>
+          <button id="check" class="dk-btn dk-primary" type="button">Check</button>
+          <button id="skip" class="dk-btn dk-ghost" type="button">Skip</button>
+          <span id="ch-status" class="status"></span>
+        </div>
+      </section>
+      <div class="dk-row"><span class="spacer"></span><button id="reset" class="dk-btn dk-ghost" type="button">Reset</button></div>
+    </main>
+    <script src="dta-kit.js"></script>
+    <script type="module" src="script.js"></script>
+  </body>
+</html>

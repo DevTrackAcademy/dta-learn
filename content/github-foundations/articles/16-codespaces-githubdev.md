@@ -1,6 +1,6 @@
 Setting up a development environment can take a long time, and code that works on one computer may not work on another. GitHub offers two browser-based options: **github.dev** and **Codespaces**. They look similar but do different jobs.
 
-::video[Codespaces vs github.dev]()
+::video[Codespaces vs github.dev](https://devtrack-learn-content.s3.ap-south-1.amazonaws.com/public/courses/github-foundations/videos/317e9713-v9-codespaces-vs-github-dev.mp4)
 
 ## github.dev: a quick editor in your browser
 

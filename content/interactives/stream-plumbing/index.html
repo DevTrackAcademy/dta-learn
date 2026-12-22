@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="dta-kit.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="dk-stage">
+      <div class="dk-row modes" role="tablist" aria-label="Mode">
+        <button class="dk-btn mode" data-mode="play" role="tab" type="button">Playground</button>
+        <button class="dk-btn mode" data-mode="challenge" role="tab" type="button">Challenges</button>
+      </div>
+
+      <div id="play-controls">
+        <p class="dk-eyebrow">Operator</p>
+        <div id="ops" class="ops" role="radiogroup" aria-label="Redirection operator"></div>
+      </div>
+      <div id="challenge-controls" hidden>
+        <p id="goal" class="goal"></p>
+        <div class="routes">
+          <div><p class="dk-eyebrow"><span class="dot out"></span> stdout goes to</p><div id="route-out" class="ops" role="radiogroup" aria-label="stdout destination"></div></div>
+          <div><p class="dk-eyebrow"><span class="dot err"></span> stderr goes to</p><div id="route-err" class="ops" role="radiogroup" aria-label="stderr destination"></div></div>
+        </div>
+      </div>
+
+      <p class="command dk-mono" aria-live="polite"><span class="p">$</span> <span id="command"></span></p>
+
+      <div id="stage" class="stage">
+        <svg id="pipes" class="pipes" aria-hidden="true"></svg>
+        <div class="col-left">
+          <div id="machine" class="machine dk-card"><span class="dk-eyebrow">command</span><b id="machine-name" class="dk-mono"></b></div>
+          <div id="machine2" class="machine dk-card second" hidden><span class="dk-eyebrow">next command</span><b id="machine2-name" class="dk-mono"></b></div>
+        </div>
+        <div class="col-right">
+          <div id="screen" class="dest screen"><p class="dest-label">🖥 Screen</p><div id="screen-lines" class="lines dk-mono"></div></div>
+          <div id="bucket" class="dest bucket"><p class="dest-label">🪣 <span id="file-name">out.txt</span> <span id="bucket-flash" class="flash"></span></p><div id="bucket-lines" class="lines dk-mono"></div></div>
+          <div id="hole" class="dest hole"><p class="dest-label">🕳 /dev/null</p><p class="hole-note">gone forever</p></div>
+        </div>
+      </div>
+
+      <div class="dk-row">
+        <button id="run" class="dk-btn dk-primary" type="button">▶ Run</button>
+        <button id="check" class="dk-btn" type="button" hidden>Check</button>
+        <button id="next" class="dk-btn" type="button" hidden>Next challenge →</button>
+        <button id="reset" class="dk-btn dk-ghost" type="button">Reset</button>
+        <span id="status" class="status"></span>
+      </div>
+      <p class="legend"><span class="dot out"></span> stdout, normal results &nbsp; <span class="dot err"></span> stderr, error messages. Press Run twice to compare <code>&gt;</code> and <code>&gt;&gt;</code>.</p>
+    </main>
+    <script src="dta-kit.js"></script>
+    <script type="module" src="script.js"></script>
+  </body>
+</html>

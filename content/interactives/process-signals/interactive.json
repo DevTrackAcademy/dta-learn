@@ -1,0 +1,17 @@
+{
+  "title": "Process control room",
+  "description": "A terminal next to a live process table. Start programs in the foreground or background, pause them with Ctrl+Z, move them with fg/bg, and send TERM or KILL: a cooperative worker cleans up, a stubborn one ignores TERM. Session outcomes: task-<n>-done, used-kill9-first, ctrl-z-not-stop.",
+  "default_props": {
+    "mode": "tasks",
+    "programs": {
+      "sleep": { "handlesTerm": true, "cleanupMs": 0 },
+      "worker.sh": { "handlesTerm": true, "cleanupMs": 900, "cleanupText": "saving progress… done" },
+      "stubborn": { "handlesTerm": false }
+    },
+    "tasks": [
+      { "prompt": "Start worker.sh in the background", "expect": "bg-running:worker.sh" },
+      { "prompt": "Stop worker.sh politely (plain kill)", "expect": "terminated:worker.sh" },
+      { "prompt": "Get rid of stubborn (it ignores TERM)", "expect": "killed:stubborn" }
+    ]
+  }
+}

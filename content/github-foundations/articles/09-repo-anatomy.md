@@ -1,6 +1,6 @@
 Besides your code, a repository usually contains a set of special files. GitHub recognises these files and uses them to help people understand, use and contribute to your project.
 
-::video[Key Repository Files, Templates and Insights]()
+::video[Key Repository Files, Templates and Insights](https://devtrack-learn-content.s3.ap-south-1.amazonaws.com/public/courses/github-foundations/videos/961123d8-v6-repo-files-templates-insights.mp4)
 
 ## Files the exam asks about
 

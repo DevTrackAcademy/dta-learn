@@ -1,6 +1,6 @@
 You've covered all seven exam domains and practised them in the labs. This article explains how the exam works, where people commonly lose marks, and how to prepare in the final week.
 
-::video[Booking and Taking the GH-900 Exam]()
+::video[Booking and Taking the GH-900 Exam](https://devtrack-learn-content.s3.ap-south-1.amazonaws.com/public/courses/github-foundations/videos/e3eed52a-v12-booking-and-taking-the-exam.mp4)
 
 ## The exam at a glance
 

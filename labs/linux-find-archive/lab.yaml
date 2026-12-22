@@ -1,0 +1,147 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: linux-find-archive
+  title: Back it up
+  description: Use find to locate files by name and size, check disk usage, then archive, inspect and restore a folder with tar.
+  tags: [linux, find, tar, backup]
+  difficulty: beginner
+  estimatedMinutes: 20
+runtime:
+  type: terminal
+  image: webvm-debian
+  limits: { idleTimeoutMinutes: 30 }
+init:
+  - run: |
+      rm -rf ~/data ~/restore ~/backup.tar.gz ~/csv-list.txt ~/big-files.txt
+      mkdir -p ~/data/reports ~/data/logs ~/data/media
+      printf 'quarter,revenue\nQ1,100\n' > ~/data/reports/q1.csv
+      printf 'quarter,revenue\nQ2,140\n' > ~/data/reports/q2.csv
+      echo "draft notes" > ~/data/reports/notes.md
+      head -c 2500000 /dev/zero > ~/data/media/promo.mp4
+      head -c 1500000 /dev/zero > ~/data/logs/old.log
+      head -c 20000 /dev/zero > ~/data/logs/today.log
+ui:
+  cwd: /home/user
+  cheatsheet:
+    - title: find
+      items:
+        - { cmd: "find DIR -name \"*.csv\"", desc: "By name (quote the pattern!)" }
+        - { cmd: find DIR -type f -size +1M, desc: "Files bigger than 1 MiB" }
+    - title: Space
+      items:
+        - { cmd: du -sh DIR/*, desc: "Size of each item" }
+        - { cmd: df -h, desc: "How full the disks are" }
+    - title: tar
+      items:
+        - { cmd: tar -czf out.tar.gz -C DIR folder, desc: "Create" }
+        - { cmd: tar -tzf out.tar.gz, desc: "List contents" }
+        - { cmd: tar -xzf out.tar.gz -C DEST, desc: "Extract into DEST" }
+steps:
+  - id: look
+    title: Survey the data
+    instructions: |
+      Explore `~/data`. Which folder takes up the most space?
+    cmds: [find ~/data, du -sh ~/data/*, df -h]
+
+  - id: csv
+    title: Find every CSV
+    instructions: |
+      Use `find` to list every **`.csv`** file under `~/data`, and save the list to
+      **`~/csv-list.txt`**.
+    checks:
+      - type: file.contains
+        path: ~/csv-list.txt
+        pattern: 'reports/q1\.csv$'
+        title: q1.csv is listed
+        fail: "csv-list.txt doesn't list q1.csv. Try `find ~/data -name \"*.csv\"` first."
+      - type: file.contains
+        path: ~/csv-list.txt
+        pattern: 'reports/q2\.csv$'
+        title: q2.csv is listed
+        fail: "csv-list.txt doesn't list q2.csv."
+      - type: script.custom
+        title: Only CSV files are listed
+        script: |
+          ! grep -qv '\.csv$' ~/csv-list.txt
+        fail: "csv-list.txt contains something that isn't a .csv file. Check your -name pattern."
+    hints:
+      - "`find` takes a folder, then tests like `-name`."
+      - "Quote the pattern so the shell doesn't expand it: `-name \"*.csv\"`."
+      - "`find ~/data -name \"*.csv\" > ~/csv-list.txt`"
+    solution: find ~/data -name "*.csv" > ~/csv-list.txt
+
+  - id: big
+    title: Hunt the big files
+    instructions: |
+      List every **file** under `~/data` that's **bigger than 1 MiB**, and save the list to
+      **`~/big-files.txt`**.
+    checks:
+      - type: file.contains
+        path: ~/big-files.txt
+        pattern: 'promo\.mp4$'
+        title: promo.mp4 is listed
+        fail: "big-files.txt doesn't list promo.mp4. Use `-size +1M`."
+      - type: file.contains
+        path: ~/big-files.txt
+        pattern: 'old\.log$'
+        title: old.log is listed
+        fail: "big-files.txt doesn't list old.log."
+      - type: script.custom
+        title: No small files listed
+        script: |
+          ! grep -Eq 'today\.log|\.csv|notes\.md' ~/big-files.txt
+        fail: "big-files.txt lists a file that's under 1 MiB. `+1M` means *more than* 1 MiB."
+    hints:
+      - "`-size +1M` means bigger than 1 MiB. `-type f` keeps only files."
+      - "`find ~/data -type f -size +1M > ~/big-files.txt`"
+    solution: find ~/data -type f -size +1M > ~/big-files.txt
+
+  - id: backup
+    title: Archive the reports
+    instructions: |
+      Create a gzip-compressed archive **`~/backup.tar.gz`** of the **`reports`** folder.
+      Inside the archive, paths should start with **`reports/`** (not `home/user/data/...`).
+      Use `-C ~/data` so tar packs from inside `~/data`.
+
+      Then peek inside with `tar -tzf`.
+    checks:
+      - type: file.exists
+        path: ~/backup.tar.gz
+        title: backup.tar.gz exists
+        fail: "~/backup.tar.gz doesn't exist yet. Create it with `tar -czf ~/backup.tar.gz -C ~/data reports`."
+      - type: script.custom
+        title: The archive contains reports/q1.csv
+        script: |
+          tar -tzf ~/backup.tar.gz 2>/dev/null | grep -qx 'reports/q1.csv'
+        fail: "The archive doesn't contain reports/q1.csv at its top level. Run `tar -tzf ~/backup.tar.gz` to see what's inside. Did you use `-C ~/data reports`?"
+    hints:
+      - "c = create, z = gzip, f = filename (always last before the name)."
+      - "`-C ~/data` changes into ~/data before packing."
+      - "`tar -czf ~/backup.tar.gz -C ~/data reports`"
+    solution: tar -czf ~/backup.tar.gz -C ~/data reports
+
+  - id: restore
+    title: Restore it somewhere else
+    instructions: |
+      Pretend disaster struck. Extract your archive into a new folder **`~/restore`**,
+      so you end up with `~/restore/reports/q1.csv`.
+    checks:
+      - type: file.equals
+        path: ~/restore/reports/q1.csv
+        content: |
+          quarter,revenue
+          Q1,100
+        title: q1.csv restored intact
+        fail: "~/restore/reports/q1.csv is missing or different. `mkdir -p ~/restore`, then `tar -xzf ~/backup.tar.gz -C ~/restore`."
+    hints:
+      - "Extract is `x`. `-C` picks the destination folder, which must exist."
+      - "`mkdir -p ~/restore && tar -xzf ~/backup.tar.gz -C ~/restore`"
+    solution: mkdir -p ~/restore && tar -xzf ~/backup.tar.gz -C ~/restore
+
+  - id: packages
+    title: "Bonus: what's installed?"
+    instructions: |
+      The sandbox has no internet, so you can't `apt install` here, but you can see what's
+      installed. Is `git` installed? Which version of `tar`? This step isn't graded.
+    cmds: [apt list --installed 2>/dev/null | head, dpkg -l | grep -w git, tar --version | head -1]

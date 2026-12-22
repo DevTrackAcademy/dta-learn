@@ -1,0 +1,27 @@
+{
+  "title": "Step through a script",
+  "description": "A tiny Bash debugger: step line by line through greet, count or check-file and watch the arguments, variables, the if test, the output and the exit code. Nothing real runs. Session outcomes: predicted-right, predicted-wrong, finished.",
+  "default_props": {
+    "program": "check-file",
+    "allowSwitch": true,
+    "predict": false,
+    "programs": {
+      "greet": {
+        "args": ["Ravi"],
+        "presets": ["Ravi", "Ada", ""],
+        "lines": ["#!/bin/bash", "name=\"${1:-world}\"", "echo \"Hello, $name!\""]
+      },
+      "count": {
+        "args": [],
+        "presets": [""],
+        "lines": ["#!/bin/bash", "for i in $(seq 1 5); do", "  echo \"$i\"", "done"]
+      },
+      "check-file": {
+        "args": ["/etc/passwd"],
+        "presets": ["/etc/passwd", "/etc", "/nope"],
+        "fs": { "/etc/passwd": "f", "/etc": "d", "/home/user/notes.txt": "f", "/home/user": "d" },
+        "lines": ["#!/bin/bash", "if [ -f \"$1\" ]; then", "  echo \"exists\"", "  exit 0", "else", "  echo \"missing\"", "  exit 1", "fi"]
+      }
+    }
+  }
+}

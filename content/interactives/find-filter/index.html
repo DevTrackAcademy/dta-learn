@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="dta-kit.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="dk-stage">
+      <section class="dk-card goal-card" aria-label="Challenge">
+        <div class="dk-row">
+          <p class="dk-eyebrow">Challenge</p>
+          <label class="sr" for="goal-pick">Choose a challenge</label>
+          <select id="goal-pick" class="pick"></select>
+        </div>
+        <p id="goal" class="goal"></p>
+      </section>
+
+      <div class="command dk-mono" aria-label="find command">
+        <span class="p">$</span> <span>find</span> <span id="root"></span>
+        <span id="chips" class="chips"></span>
+      </div>
+
+      <form id="add" class="add dk-row" aria-label="Add a test">
+        <label class="sr" for="test">Test</label>
+        <select id="test" class="pick">
+          <option value="-name">-name</option>
+          <option value="-iname">-iname</option>
+          <option value="-type">-type</option>
+          <option value="-size">-size</option>
+          <option value="-mtime">-mtime</option>
+        </select>
+        <label class="sr" for="value">Value</label>
+        <input id="value" class="value dk-mono" autocomplete="off" spellcheck="false" placeholder="*.csv" />
+        <label class="quoted" id="quoted-wrap"><input type="checkbox" id="quoted" checked /> quoted</label>
+        <button class="dk-btn" type="submit">Add test</button>
+        <span id="add-help" class="help"></span>
+      </form>
+      <p id="ribbon" class="ribbon" hidden></p>
+
+      <div class="split">
+        <section class="dk-card tree-card" aria-label="Files under the search root">
+          <ul id="rows" class="rows"></ul>
+        </section>
+        <section class="dk-card results" aria-label="Results">
+          <p class="dk-eyebrow">find prints</p>
+          <ul id="results" class="result-list dk-mono" aria-live="polite"></ul>
+        </section>
+      </div>
+
+      <div class="dk-row">
+        <button id="check" class="dk-btn dk-primary" type="button">Check</button>
+        <button id="reset" class="dk-btn dk-ghost" type="button">Reset</button>
+        <span id="status" class="status"></span>
+      </div>
+      <p class="tip">Sizes: <code>+1M</code> more than 1 MiB, <code>-10k</code> less than 10 KiB. Ages: <code>-mtime -7</code> changed in the last 7 days, <code>+30</code> more than 30 days ago. Click × on a chip to remove a test.</p>
+    </main>
+    <script src="dta-kit.js"></script>
+    <script type="module" src="script.js"></script>
+  </body>
+</html>

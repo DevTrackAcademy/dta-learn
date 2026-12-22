@@ -1,6 +1,6 @@
 Git and GitHub are related, but they are not the same thing. Git is a tool that tracks changes to files. GitHub is a website and platform built around that tool.
 
-::video[Git vs GitHub]()
+::video[Git vs GitHub](https://devtrack-learn-content.s3.ap-south-1.amazonaws.com/public/courses/github-foundations/videos/fd1e949a-v2-git-vs-github-music.mp4)
 
 ## Version control: the problem
 

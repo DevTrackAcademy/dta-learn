@@ -1,0 +1,17 @@
+{
+  "title": "Plumbing playground",
+  "description": "A command drawn as a machine with stdin, stdout (blue) and stderr (red) pipes. Operators re-route the pipes and droplets flow to the screen, a file, /dev/null or the next command. Session outcomes (challenge mode): solved, overwrote, stderr-leaked, wrong-stream.",
+  "default_props": {
+    "scenario": "redirect",
+    "command": "ls /etc /nope",
+    "stdout": ["hostname", "passwd", "hosts"],
+    "stderr": ["ls: cannot access '/nope': No such file or directory"],
+    "pipeTo": { "command": "wc -l", "output": ["3"] },
+    "file": "out.txt",
+    "challenges": [
+      { "prompt": "Save the listing in the file, but hide the error completely.", "stdout": ["truncate", "append"], "stderr": ["null"] },
+      { "prompt": "The file already holds yesterday's listing. Add today's without losing it. Errors can stay on screen.", "stdout": ["append"], "stderr": ["screen"], "prefill": true },
+      { "prompt": "Keep the listing on screen, but save the error message to the file.", "stdout": ["screen"], "stderr": ["truncate", "append"] }
+    ]
+  }
+}

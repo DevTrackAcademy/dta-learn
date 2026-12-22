@@ -1,0 +1,126 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: linux-text-tools
+  title: Shop orders report
+  description: Use grep, cut, sort, uniq and wc to answer business questions from a CSV file.
+  tags: [linux, cli, text-processing, grep]
+  difficulty: beginner
+  estimatedMinutes: 20
+runtime:
+  type: terminal
+  image: linux-git
+  limits: { idleTimeoutMinutes: 30 }
+init:
+  - run: |
+      rm -rf ~/shop
+      mkdir -p ~/shop
+      cat > ~/shop/orders.csv <<'EOF'
+      id,city,product,status
+      1,Pune,keyboard,paid
+      2,Delhi,mouse,refund
+      3,Pune,monitor,paid
+      4,Chennai,mouse,paid
+      5,Delhi,keyboard,paid
+      6,Pune,mouse,refund
+      7,Hyderabad,mouse,paid
+      8,Chennai,keyboard,paid
+      EOF
+ui:
+  cwd: /home/user/shop
+  cheatsheet:
+    - title: Filter
+      items:
+        - { cmd: grep word file, desc: "Lines containing word" }
+        - { cmd: grep -v word file, desc: "Lines NOT containing word" }
+        - { cmd: grep -c word file, desc: "Count matching lines" }
+    - title: Slice
+      items:
+        - { cmd: "tail -n +2 file", desc: "Skip the header (start at line 2)" }
+        - { cmd: "cut -d, -f2", desc: "Keep comma-separated field 2" }
+    - title: Order and count
+      items:
+        - { cmd: sort -u, desc: "Sort and remove duplicates" }
+        - { cmd: sort | uniq -c, desc: "Count each value" }
+        - { cmd: sort -rn | head -1, desc: "Biggest count first, top line" }
+        - { cmd: wc -l, desc: "Count lines" }
+steps:
+  - id: explore
+    title: Meet the data
+    instructions: |
+      `orders.csv` has one header line and one line per order: **id, city, product, status**.
+      Have a look.
+    cmds: [cat orders.csv, head -3 orders.csv, wc -l orders.csv]
+
+  - id: count
+    title: Count the orders
+    instructions: |
+      How many **orders** are there? Don't count the header line.
+      Save just the number to **`count.txt`**.
+    checks:
+      - type: file.equals
+        path: ~/shop/count.txt
+        content: "8"
+        title: count.txt says 8
+        fail: "count.txt should contain just the number of orders, without the header. `wc -l orders.csv` counts the header too. Skip it with `tail -n +2`."
+    hints:
+      - "`wc -l` counts lines, but line 1 is the header."
+      - "`tail -n +2 orders.csv` prints everything from line 2."
+      - "`tail -n +2 orders.csv | wc -l > count.txt`"
+    solution: tail -n +2 ~/shop/orders.csv | wc -l > ~/shop/count.txt
+
+  - id: refunds
+    title: Pull the refunds
+    instructions: |
+      Save every order line whose status is **refund** into **`refunds.txt`**, exactly as it
+      appears in the file.
+    checks:
+      - type: file.equals
+        path: ~/shop/refunds.txt
+        content: |
+          2,Delhi,mouse,refund
+          6,Pune,mouse,refund
+        title: refunds.txt has the two refund lines
+        fail: "refunds.txt should hold exactly the two refund lines. Try `grep refund orders.csv` first and look at the output."
+    hints:
+      - "Which tool keeps only matching lines?"
+      - "`grep refund orders.csv > refunds.txt`"
+    solution: grep refund ~/shop/orders.csv > ~/shop/refunds.txt
+
+  - id: cities
+    title: List the cities
+    instructions: |
+      Write each **city** we ship to into **`cities.txt`**: one per line, **alphabetical**,
+      **no duplicates**, and **no header**.
+    checks:
+      - type: file.equals
+        path: ~/shop/cities.txt
+        content: |
+          Chennai
+          Delhi
+          Hyderabad
+          Pune
+        title: cities.txt is unique and sorted
+        fail: "cities.txt should be Chennai, Delhi, Hyderabad, Pune, one per line. Build it in stages: `tail -n +2`, then `cut -d, -f2`, then `sort -u`."
+    hints:
+      - "City is field 2. `cut -d, -f2` picks it."
+      - "`sort -u` sorts and removes duplicates in one go."
+      - "`tail -n +2 orders.csv | cut -d, -f2 | sort -u > cities.txt`"
+    solution: tail -n +2 ~/shop/orders.csv | cut -d, -f2 | sort -u > ~/shop/cities.txt
+
+  - id: top-product
+    title: Find the best-seller
+    instructions: |
+      Which **product** appears in the most orders? Build the "top N" pipeline and save the
+      top line to **`top.txt`**. Either `mouse` or the `uniq -c` line like `4 mouse` is fine.
+    checks:
+      - type: file.contains
+        path: ~/shop/top.txt
+        pattern: '^[[:space:]]*([0-9]+[[:space:]]+)?mouse[[:space:]]*$'
+        title: top.txt names the best-selling product
+        fail: "top.txt doesn't name the best-seller. Pipeline: skip header, `cut -d, -f3`, `sort`, `uniq -c`, `sort -rn`, `head -1`."
+    hints:
+      - "Product is field 3. You need to count how often each one appears."
+      - "`sort | uniq -c` counts. `sort -rn` puts the biggest count first."
+      - "`tail -n +2 orders.csv | cut -d, -f3 | sort | uniq -c | sort -rn | head -1 > top.txt`"
+    solution: tail -n +2 ~/shop/orders.csv | cut -d, -f3 | sort | uniq -c | sort -rn | head -1 > ~/shop/top.txt

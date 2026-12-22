@@ -1,6 +1,6 @@
 After securing accounts, the next step is protecting the repository itself: who can see it, how changes reach important branches, and how GitHub finds security problems.
 
-::video[Branch Protection and Security Features]()
+::video[Branch Protection and Security Features](https://devtrack-learn-content.s3.ap-south-1.amazonaws.com/public/courses/github-foundations/videos/bc63b987-v11-branch-protection-and-security.mp4)
 
 ## Repository visibility
 

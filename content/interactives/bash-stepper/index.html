@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="dta-kit.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="dk-stage">
+      <div class="dk-row toolbar">
+        <label id="prog-wrap" class="field"><span class="dk-eyebrow">Script</span> <select id="program" class="pick"></select></label>
+        <label class="field"><span class="dk-eyebrow">Arguments</span> <input id="args" class="args dk-mono" autocomplete="off" spellcheck="false" placeholder="(none)" /></label>
+        <span id="presets" class="presets"></span>
+      </div>
+      <p class="run-as dk-mono">$ <span id="run-as"></span></p>
+
+      <div class="split">
+        <section class="code" aria-label="Script source">
+          <div id="arrow" class="arrow" aria-hidden="true"></div>
+          <ol id="code" class="lines dk-mono"></ol>
+        </section>
+        <section class="panels">
+          <div class="panel"><p class="dk-eyebrow">Arguments</p><div id="argv" class="kv dk-mono"></div></div>
+          <div class="panel"><p class="dk-eyebrow">Variables</p><div id="vars" class="kv dk-mono"></div></div>
+          <div class="panel" id="test-panel"><p class="dk-eyebrow">Test</p><div id="test" class="test dk-mono">—</div><div id="predict" class="predict" hidden><span>Will this be true?</span><button type="button" class="dk-btn" data-guess="yes">Yes</button><button type="button" class="dk-btn" data-guess="no">No</button></div></div>
+          <div class="panel out"><p class="dk-eyebrow">Output</p><pre id="output" class="output dk-mono"></pre></div>
+          <div class="panel exit"><p class="dk-eyebrow">Exit code <code>$?</code></p><span id="exit" class="exit-badge dk-mono">…</span></div>
+        </section>
+      </div>
+
+      <div class="dk-row">
+        <button id="restart" class="dk-btn" type="button" title="Restart (R)">⏮ Restart</button>
+        <button id="step" class="dk-btn dk-primary" type="button" title="Step (Space or →)">▶ Step</button>
+        <button id="run" class="dk-btn" type="button">⏩ Run to end</button>
+        <label class="speed"><span class="dk-eyebrow">Speed</span> <input id="speed" type="range" min="150" max="1200" step="50" value="600" aria-label="Delay between steps in milliseconds" /></label>
+        <span id="status" class="status" aria-live="polite"></span>
+      </div>
+    </main>
+    <script src="dta-kit.js"></script>
+    <script type="module" src="script.js"></script>
+  </body>
+</html>

@@ -1,6 +1,6 @@
 Most Git concepts become clear once you understand one idea: the **three areas** where your changes can be.
 
-::video[The Three Areas of Git]()
+::video[The Three Areas of Git](https://devtrack-learn-content.s3.ap-south-1.amazonaws.com/public/courses/github-foundations/videos/6ac01193-v3-three-areas-of-git.mp4)
 
 ## Snapshots, not diffs
 

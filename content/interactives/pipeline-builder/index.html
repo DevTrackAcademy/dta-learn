@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="dta-kit.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="dk-stage">
+      <div class="top">
+        <section class="dk-card goal-card" aria-label="Goal">
+          <div class="dk-row">
+            <p class="dk-eyebrow">Goal</p>
+            <label class="sr" for="goal-pick">Choose a goal</label>
+            <select id="goal-pick" class="pick"></select>
+          </div>
+          <p id="goal" class="goal"></p>
+        </section>
+        <section class="palette-card" aria-label="Tool palette">
+          <p class="dk-eyebrow">Tools: click (or Enter) to add a station</p>
+          <div id="palette" class="palette"></div>
+        </section>
+      </div>
+
+      <p class="command dk-mono"><span class="p">$</span> <span id="command"></span></p>
+
+      <ol id="belt" class="belt" aria-label="Pipeline stations, in order"></ol>
+
+      <div class="dk-row">
+        <button id="check" class="dk-btn dk-primary" type="button">Check</button>
+        <button id="reset" class="dk-btn dk-ghost" type="button">Reset</button>
+        <span id="status" class="status" aria-live="polite"></span>
+      </div>
+      <p class="tip">Stations run left to right, top to bottom. Drag a station (or focus it and press ← →) to reorder; Delete or × removes it.</p>
+    </main>
+    <script src="dta-kit.js"></script>
+    <script type="module" src="script.js"></script>
+  </body>
+</html>

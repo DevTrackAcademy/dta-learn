@@ -1,0 +1,119 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: linux-pipes
+  title: Plumbing practice
+  description: Redirect output into files, append without overwriting, capture errors, and build a pipeline.
+  tags: [linux, cli, redirection, pipes]
+  difficulty: beginner
+  estimatedMinutes: 15
+runtime:
+  type: terminal
+  image: webvm-debian
+  limits: { idleTimeoutMinutes: 30 }
+init:
+  - run: |
+      rm -rf ~/pipes
+      mkdir -p ~/pipes
+      echo "first" > ~/pipes/notes.txt
+ui:
+  cwd: /home/user/pipes
+  cheatsheet:
+    - title: Redirection
+      items:
+        - { cmd: cmd > file, desc: "stdout to file (overwrite)" }
+        - { cmd: cmd >> file, desc: "stdout to end of file (append)" }
+        - { cmd: cmd 2> file, desc: "stderr to file" }
+        - { cmd: cmd 2>/dev/null, desc: "Hide errors" }
+    - title: Pipes
+      items:
+        - { cmd: a | b, desc: "a's output becomes b's input" }
+        - { cmd: "... | wc -l", desc: "Count lines" }
+        - { cmd: "... | grep word", desc: "Keep matching lines" }
+steps:
+  - id: explore
+    title: Watch the streams
+    instructions: |
+      Run these and notice which output is a result and which is an error.
+      Then look at `notes.txt`. It already has one line in it. Don't lose it!
+    cmds: [ls /etc | head, ls /nope, cat notes.txt]
+
+  - id: save
+    title: Save a listing
+    instructions: |
+      Save the list of names in `/etc` into **`etc-list.txt`** (in `~/pipes`), instead of printing it.
+    checks:
+      - type: file.contains
+        path: ~/pipes/etc-list.txt
+        pattern: '^passwd$'
+        title: etc-list.txt has the /etc listing
+        fail: "etc-list.txt is missing or doesn't contain the /etc listing. Use `ls /etc > etc-list.txt`."
+    hints:
+      - "`>` sends a command's output into a file."
+      - "`ls /etc > etc-list.txt`"
+    solution: ls /etc > ~/pipes/etc-list.txt
+
+  - id: append
+    title: Append, don't overwrite
+    instructions: |
+      Add a line saying **second** to the end of `notes.txt`. The file must end up as:
+
+      ```text
+      first
+      second
+      ```
+
+      If you accidentally wipe it, recreate it with `echo first > notes.txt` and try again.
+    checks:
+      - type: file.equals
+        path: ~/pipes/notes.txt
+        content: |
+          first
+          second
+        title: notes.txt has both lines
+        fail: "notes.txt should be exactly `first` then `second`. A single `>` wipes the file; `>>` appends. Check it with `cat notes.txt`."
+    hints:
+      - "One `>` overwrites. How many do you need to append?"
+      - "`echo second >> notes.txt`"
+    solution: echo second >> ~/pipes/notes.txt
+
+  - id: errors
+    title: Capture an error
+    instructions: |
+      Run `ls /does-not-exist` and save its **error message** into **`errors.txt`**.
+      Nothing should be printed on screen when you do it.
+    checks:
+      - type: file.contains
+        path: ~/pipes/errors.txt
+        pattern: 'No such file or directory'
+        fixed: true
+        title: errors.txt holds the error
+        fail: "errors.txt doesn't contain the error message. Errors travel on stream 2. Try `2>`."
+    hints:
+      - "`>` only catches stdout. Errors are on stderr: stream number 2."
+      - "`ls /does-not-exist 2> errors.txt`"
+    solution: ls /does-not-exist 2> ~/pipes/errors.txt || true
+
+  - id: pipeline
+    title: Build a pipeline
+    instructions: |
+      How many names in `/etc` **end with `.conf`**? Build a pipeline that lists `/etc`,
+      keeps only names ending in `.conf`, and counts them. Save just the number in
+      **`conf-count.txt`**.
+
+      Tip: in `grep`, `\.conf$` means "a literal dot, then conf, at the end of the line".
+    checks:
+      - type: script.custom
+        title: conf-count.txt has the right number
+        script: |
+          f=~/pipes/conf-count.txt
+          [ -f "$f" ] || { echo "conf-count.txt not found"; exit 1; }
+          got=$(tr -d ' \n' < "$f")
+          want=$(ls /etc | grep -c '\.conf$')
+          [ "$got" = "$want" ]
+        fail: "conf-count.txt is missing or the number is wrong. Build it step by step: `ls /etc`, then add `| grep '\\.conf$'`, then add `| wc -l > conf-count.txt`."
+    hints:
+      - "Start with `ls /etc | grep '\\.conf$'` and look at the result."
+      - "`wc -l` counts lines."
+      - "`ls /etc | grep '\\.conf$' | wc -l > conf-count.txt`"
+    solution: ls /etc | grep '\.conf$' | wc -l > ~/pipes/conf-count.txt

@@ -1,0 +1,166 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: bash-log-summary
+  title: "Capstone: Log summary script"
+  description: Write a Bash script that summarises an access log from stdin. Graded on the server against hidden logs.
+  tags: [bash, awk, capstone, text-processing]
+  difficulty: intermediate
+  estimatedMinutes: 30
+runtime:
+  type: compile
+  language: bash
+  # Fallback if no `bash` language row exists:
+  # language: multi
+  # multiFile: { compile: "true", run: "bash main.sh" }
+  limits: { cpuSeconds: 2, wallSeconds: 5, memoryMiB: 128 }
+files:
+  - path: main.sh
+    main: true
+    content: |
+      #!/bin/bash
+      # Read an access log from standard input. Each line: IP METHOD PATH STATUS
+      #   e.g.  10.0.0.1 GET /login 200
+      #
+      # Print EXACTLY three lines:
+      #   total: <number of non-empty lines>
+      #   errors: <number of lines whose status is 500-599>
+      #   top_ip: <IP with the most requests; ties -> alphabetically smallest; "none" if no lines>
+      #
+      # Tip: awk splits each line into $1 $2 $3 $4. `awk '{ print $1 }'` prints the IP.
+
+      echo "total: 0"
+      echo "errors: 0"
+      echo "top_ip: none"
+  - path: sample.log
+    editable: false
+    content: |
+      10.0.0.1 GET / 200
+      10.0.0.2 GET /login 500
+      10.0.0.1 POST /login 302
+      10.0.0.3 GET /api 503
+      10.0.0.1 GET /api 200
+ui:
+  layout: editor-output
+steps:
+  - id: run-it
+    title: Run the starter
+    instructions: |
+      Paste the contents of `sample.log` into the **stdin** box and click **Run**.
+      The starter prints placeholder numbers. Your job is to make them real.
+      Expected output for the sample:
+
+      ```text
+      total: 5
+      errors: 2
+      top_ip: 10.0.0.1
+      ```
+
+  - id: summary
+    title: Summarise the log
+    instructions: |
+      Make `main.sh` print the correct summary for **any** log on stdin.
+
+      - **total**: non-empty lines
+      - **errors**: status `500`–`599` inclusive (`499` and `600` are *not* errors)
+      - **top_ip**: the IP with the most requests. On a tie, the alphabetically smallest
+        (as plain text). For an empty log, `none`.
+
+      Hidden tests include an empty log, blank lines, ties and boundary status codes.
+    checks:
+      - type: program.io
+        title: Log summaries
+        compare: { trim: lines, ordered: true, caseSensitive: true }
+        cases:
+          - name: sample
+            stdin: |
+              10.0.0.1 GET / 200
+              10.0.0.2 GET /login 500
+              10.0.0.1 POST /login 302
+              10.0.0.3 GET /api 503
+              10.0.0.1 GET /api 200
+            stdout: |
+              total: 5
+              errors: 2
+              top_ip: 10.0.0.1
+          - name: tie-breaks-alphabetically
+            hidden: true
+            stdin: |
+              10.0.0.9 GET / 200
+              10.0.0.4 GET / 200
+            stdout: |
+              total: 2
+              errors: 0
+              top_ip: 10.0.0.4
+          - name: empty-log
+            hidden: true
+            stdin: ""
+            stdout: |
+              total: 0
+              errors: 0
+              top_ip: none
+          - name: blank-lines
+            hidden: true
+            stdin: |
+              10.0.0.7 GET / 200
+
+              10.0.0.7 GET / 404
+            stdout: |
+              total: 2
+              errors: 0
+              top_ip: 10.0.0.7
+          - name: status-boundaries
+            hidden: true
+            stdin: |
+              8.8.8.8 GET / 499
+              8.8.4.4 GET / 500
+              8.8.4.4 GET / 600
+            stdout: |
+              total: 3
+              errors: 1
+              top_ip: 8.8.4.4
+          - name: tie-with-errors
+            hidden: true
+            stdin: |
+              10.1.1.1 GET / 200
+              10.1.1.2 GET / 500
+              10.1.1.2 GET / 502
+              10.1.1.3 GET / 200
+              10.1.1.2 GET / 200
+              10.1.1.1 GET / 503
+              10.1.1.1 GET / 201
+            stdout: |
+              total: 7
+              errors: 3
+              top_ip: 10.1.1.1
+          - name: mixed-ips
+            hidden: true
+            stdin: |
+              192.168.1.5 GET /a 404
+              192.168.1.5 GET /b 599
+              172.16.0.2 GET /c 500
+            stdout: |
+              total: 3
+              errors: 2
+              top_ip: 192.168.1.5
+    hints:
+      - "Do it all in one `awk` program: count lines, count errors, and count each IP in an array like `c[$1]++`."
+      - "Skip blank lines with the pattern `NF { ... }` (NF is the number of fields; 0 on a blank line)."
+      - "In the `END { }` block, loop `for (ip in c)` and keep the best: a higher count, or an equal count with `ip < best`."
+solution:
+  main.sh: |
+    #!/bin/bash
+    awk '
+    NF {
+      total++
+      if ($4 >= 500 && $4 <= 599) errors++
+      c[$1]++
+    }
+    END {
+      best = ""; bc = 0
+      for (ip in c) {
+        if (c[ip] > bc || (c[ip] == bc && ip < best)) { best = ip; bc = c[ip] }
+      }
+      if (best == "") best = "none"
+      printf "total: %d\nerrors: %d\ntop_ip: %s\n", total, errors, best
+    }'

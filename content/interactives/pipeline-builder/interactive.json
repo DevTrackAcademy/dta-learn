@@ -1,0 +1,25 @@
+{
+  "title": "Build a pipeline",
+  "description": "Add tool stations to a conveyor belt and see the output after every stage. Shows that cut slices a column, that uniq -c miscounts without sort, and that sort -rn orders counts. Session outcomes: solved, uniq-unsorted, header-included, wrong-column, wrong-answer.",
+  "default_props": {
+    "challenge": "top-product",
+    "file": "orders.csv",
+    "lines": [
+      "id,city,product,status",
+      "1,Pune,keyboard,paid",
+      "2,Delhi,mouse,refund",
+      "3,Pune,monitor,paid",
+      "4,Chennai,mouse,paid",
+      "5,Delhi,keyboard,paid",
+      "6,Pune,mouse,refund",
+      "7,Hyderabad,mouse,paid",
+      "8,Chennai,keyboard,paid"
+    ],
+    "palette": ["tail -n +2", "grep refund", "grep -v refund", "cut -d, -f2", "cut -d, -f3", "sort", "sort -u", "uniq -c", "sort -rn", "head -1", "wc -l"],
+    "goals": {
+      "top-product": { "prompt": "Find the best-selling product (one line, with its count).", "expect": ["4 mouse"], "column": 3 },
+      "cities": { "prompt": "List each city once, alphabetically, without the header.", "expect": ["Chennai", "Delhi", "Hyderabad", "Pune"], "column": 2 },
+      "refund-count": { "prompt": "How many refunded orders are there?", "expect": ["2"] }
+    }
+  }
+}

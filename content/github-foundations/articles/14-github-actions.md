@@ -1,6 +1,6 @@
 **GitHub Actions** is GitHub's built-in automation platform. It runs tasks automatically when something happens in your repository, such as a push or a new pull request.
 
-::video[GitHub Actions: Your First Workflow]()
+::video[GitHub Actions: Your First Workflow](https://devtrack-learn-content.s3.ap-south-1.amazonaws.com/public/courses/github-foundations/videos/6c5d06b5-v8-github-actions-first-workflow.mp4)
 
 ## What it's used for
 

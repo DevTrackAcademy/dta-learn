@@ -1,6 +1,6 @@
 A **pull request** (PR) is a request to merge changes from one branch into another. It's where code review, automated checks and discussion about a change happen.
 
-::video[Pull Requests: From Branch to Merge]()
+::video[Pull Requests: From Branch to Merge](https://devtrack-learn-content.s3.ap-south-1.amazonaws.com/public/courses/github-foundations/videos/ea77b15c-v7-pull-requests.mp4)
 
 ## Parts of a pull request
 

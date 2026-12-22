@@ -34,3 +34,6 @@ coverage/
 
 
 
+
+# raw course videos (hosted on S3, linked from the articles)
+/content/**/*.mp4

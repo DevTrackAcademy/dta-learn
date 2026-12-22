@@ -1,0 +1,16 @@
+{
+  "title": "Permission decoder",
+  "description": "A 3x3 grid of switches (user/group/others x read/write/execute) kept in sync with the symbolic string, the octal number and a plain-English sentence, for files or directories. Challenges ask for target modes. Session outcomes: correct, too-open, too-closed, world-writable, wrong.",
+  "default_props": {
+    "start": "644",
+    "mode": "explore",
+    "kind": "file",
+    "challenges": [
+      { "prompt": "A script everyone can run but only you can edit.", "answer": "755" },
+      { "prompt": "An SSH private key: only you can read and write it.", "answer": "600" },
+      { "prompt": "A private folder only you can enter.", "answer": "700", "kind": "dir" },
+      { "prompt": "A normal document others can read.", "answer": "644" },
+      { "prompt": "Decode -rwxr-x--- into octal.", "answer": "750" }
+    ]
+  }
+}

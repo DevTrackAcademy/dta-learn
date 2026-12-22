@@ -1,0 +1,146 @@
+apiVersion: labs/v1
+kind: Lab
+metadata:
+  slug: linux-processes
+  title: Process control
+  description: Start a background worker, find its PID, stop it with kill, read environment variables, and add your own command to PATH.
+  tags: [linux, processes, environment, path]
+  difficulty: beginner
+  estimatedMinutes: 20
+runtime:
+  type: terminal
+  image: linux-git
+  limits: { idleTimeoutMinutes: 30 }
+init:
+  - run: |
+      rm -rf ~/proc ~/tools
+      mkdir -p ~/proc
+      printf '#!/bin/bash\nwhile true; do sleep 1; done\n' > ~/proc/worker.sh
+      chmod +x ~/proc/worker.sh
+      printf '#!/bin/bash\necho "hello from my own command"\n' > ~/proc/hello
+      touch ~/.bashrc
+      sed -i '/\/tools/d' ~/.bashrc
+ui:
+  cwd: /home/user/proc
+  cheatsheet:
+    - title: See
+      items:
+        - { cmd: ps aux, desc: "Every process" }
+        - { cmd: pgrep -af worker, desc: "PID + command of matches" }
+        - { cmd: jobs, desc: "This shell's background jobs" }
+    - title: Control
+      items:
+        - { cmd: cmd &, desc: "Run in the background" }
+        - { cmd: kill PID, desc: "Ask a process to stop (TERM)" }
+        - { cmd: kill -9 PID, desc: "Force stop (last resort)" }
+    - title: Environment
+      items:
+        - { cmd: echo $HOME, desc: "Print a variable" }
+        - { cmd: echo $PATH, desc: "Where commands are searched" }
+        - { cmd: "export PATH=\"$HOME/tools:$PATH\"", desc: "Add a folder to PATH" }
+steps:
+  - id: look
+    title: Look at what's running
+    instructions: |
+      See which processes exist right now. Note the **PID** column.
+      `top` refreshes live. Press `q` to leave it.
+    cmds: [ps, ps aux | head, top -b -n 1 | head -15]
+
+  - id: background
+    title: Start a background worker
+    instructions: |
+      `worker.sh` runs forever. Start it **in the background** so you keep your prompt.
+      Start it **once** only.
+    checks:
+      - type: process.running
+        name: '[w]orker\.sh'
+        title: worker.sh is running
+        fail: "worker.sh isn't running. Start it with `./worker.sh &`. The & puts it in the background."
+    hints:
+      - "Running `./worker.sh` alone blocks your prompt. Press Ctrl+C if that happens."
+      - "End a command with `&` to run it in the background."
+      - "`./worker.sh &`"
+    solution: cd ~/proc && (./worker.sh >/dev/null 2>&1 &)
+
+  - id: pid
+    title: Record its PID
+    instructions: |
+      Find the **PID** of the worker and save just that number to **`~/proc/worker.pid`**.
+    checks:
+      - type: script.custom
+        title: worker.pid holds the worker's PID
+        script: |
+          f=~/proc/worker.pid
+          [ -f "$f" ] || { echo "worker.pid not found"; exit 1; }
+          got=$(tr -d ' \n' < "$f")
+          pgrep -f '[w]orker\.sh' | grep -qx "$got"
+        fail: "worker.pid doesn't match a running worker's PID. Use `pgrep -f worker.sh` and save the number with `>`."
+    hints:
+      - "`pgrep -f worker.sh` prints matching PIDs."
+      - "`pgrep -f worker.sh > worker.pid`"
+    solution: pgrep -f '[w]orker\.sh' | head -1 > ~/proc/worker.pid
+
+  - id: stop
+    title: Stop the worker politely
+    instructions: |
+      Stop the worker using **`kill`** with its PID (plain `kill`, not `-9`).
+      Give it a second, then check that it's gone with `pgrep -f worker.sh` or `jobs`.
+    checks:
+      - type: script.custom
+        title: worker.sh is no longer running
+        script: |
+          ! pgrep -f '[w]orker\.sh' >/dev/null
+        fail: "worker.sh is still running. Find its PID with `pgrep -f worker.sh` and run `kill <PID>`."
+    hints:
+      - "You saved the PID in worker.pid."
+      - "`kill $(cat worker.pid)`"
+    solution: pkill -f '[w]orker\.sh'; sleep 2
+
+  - id: env
+    title: Read an environment variable
+    instructions: |
+      Save the value of the **`HOME`** variable into **`~/proc/home.txt`**.
+    checks:
+      - type: file.equals
+        path: ~/proc/home.txt
+        content: /home/user
+        title: home.txt holds $HOME
+        fail: "home.txt should contain your home folder path. Variables are read with a `$`: try `echo $HOME`."
+    hints:
+      - "`echo $HOME` prints it."
+      - "`echo $HOME > home.txt`"
+    solution: echo "$HOME" > ~/proc/home.txt
+
+  - id: path
+    title: Install your own command
+    instructions: |
+      Make `hello` a real command you can run from **anywhere** by typing just `hello`:
+
+      1. Create the folder **`~/tools`** and move `~/proc/hello` into it.
+      2. Make it executable.
+      3. Add `~/tools` to your `PATH` **permanently** by appending an `export` line to
+         **`~/.bashrc`**. Use `$HOME/tools`, not `~/tools`, inside quotes.
+      4. Run `source ~/.bashrc`, then `cd /` and type `hello`.
+    checks:
+      - type: file.mode
+        path: ~/tools/hello
+        mode: "+x"
+        title: ~/tools/hello exists and is executable
+        fail: "~/tools/hello is missing or not executable. `mkdir -p ~/tools`, `mv ~/proc/hello ~/tools/`, then `chmod +x ~/tools/hello`."
+      - type: file.contains
+        path: ~/.bashrc
+        pattern: 'PATH=.*(\$HOME|\$\{HOME\}|/home/user)/tools'
+        title: ~/.bashrc adds ~/tools to PATH
+        fail: "~/.bashrc doesn't add your tools folder to PATH. Append: export PATH=\"$HOME/tools:$PATH\"  (use $HOME, not ~)."
+      - type: command.output_matches
+        run: "bash -ic 'hello' 2>/dev/null"
+        pattern: "hello from my own command"
+        title: A new shell finds hello
+        fail: "A fresh shell can't find `hello`. Check the export line in ~/.bashrc with `tail ~/.bashrc`."
+    hints:
+      - "`mkdir -p ~/tools && mv ~/proc/hello ~/tools/ && chmod +x ~/tools/hello`"
+      - "Single quotes stop `$HOME` from expanding when you write the line, which is what you want."
+      - "`echo 'export PATH=\"$HOME/tools:$PATH\"' >> ~/.bashrc`"
+    solution: |
+      mkdir -p ~/tools && mv ~/proc/hello ~/tools/ && chmod +x ~/tools/hello
+      echo 'export PATH="$HOME/tools:$PATH"' >> ~/.bashrc
